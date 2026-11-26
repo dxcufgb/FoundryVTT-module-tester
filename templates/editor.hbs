@@ -124,6 +124,34 @@
   {{else}}
   <p class="dxmt-empty">{{localize "DXMT.Editor.NoFixtures"}}</p>
   {{/each}}
+
+  <h3>{{localize "DXMT.Editor.Steps"}}
+    {{#if steps.length}}<a class="dxmt-h3-tool" data-action="dxmtClearSteps" data-tooltip="DXMT.Editor.ClearSteps"><i class="fa-solid fa-trash-can"></i></a>{{/if}}
+  </h3>
+  {{#if steps.length}}
+  <ol class="dxmt-steps">
+    {{#each steps}}
+    <li class="dxmt-step dxmt-step-{{kind}}" data-step="{{i}}">
+      <div class="dxmt-step-row">
+        <span class="dxmt-step-n">{{n}}</span>
+        <span class="dxmt-step-text">{{text}}</span>
+        {{#if changeCount}}<span class="dxmt-count" data-tooltip="DXMT.Editor.ChangesHint">Δ{{changeCount}}</span>{{/if}}
+        <a data-action="dxmtRemoveStep" data-tooltip="DXMT.Editor.RemoveStep"><i class="fa-solid fa-xmark"></i></a>
+      </div>
+      {{#each rolls}}<div class="dxmt-step-detail"><i class="fa-solid fa-dice-d20"></i> <code>{{this}}</code></div>{{/each}}
+      {{#if answer}}<div class="dxmt-step-detail"><i class="fa-solid fa-reply"></i> {{answer}}</div>{{/if}}
+      {{#if changeCount}}
+      <details class="dxmt-step-changes">
+        <summary>{{localize "DXMT.Editor.Changes" count=changeCount}}</summary>
+        <ul>{{#each changes}}<li><code>{{path}}</code>: {{from}} → <strong>{{to}}</strong></li>{{/each}}</ul>
+      </details>
+      {{/if}}
+    </li>
+    {{/each}}
+  </ol>
+  {{else}}
+  <p class="dxmt-hint">{{localize "DXMT.Editor.NoSteps"}}</p>
+  {{/if}}
 </section>
 
 <footer class="dxmt-editor-foot">
@@ -133,7 +161,8 @@
   <span class="dxmt-dirty" {{#unless dirty}}hidden{{/unless}}>{{localize "DXMT.Editor.Unsaved"}}</span>
   <button type="button" data-action="dxmtSave"><i class="fa-solid fa-floppy-disk"></i> {{localize "DXMT.Editor.Save"}}</button>
   {{#if run.mine}}
-  <button type="button" data-action="dxmtTeardown" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-broom"></i> {{localize "DXMT.Setup.Teardown"}}</button>
+  <button type="button" data-action="dxmtRecord" {{#if recording}}disabled{{/if}}><i class="fa-solid fa-circle-dot"></i> {{#if recording}}{{localize "DXMT.Recorder.Recording"}}{{else}}{{localize "DXMT.Editor.Record"}}{{/if}}</button>
+  <button type="button" data-action="dxmtTeardown" {{#if busy}}disabled{{/if}} {{#if recording}}disabled{{/if}}><i class="fa-solid fa-broom"></i> {{localize "DXMT.Setup.Teardown"}}</button>
   {{else}}
   <button type="button" data-action="dxmtBuild" {{#if busy}}disabled{{/if}} {{#if run}}disabled{{/if}} {{#if problems.length}}disabled{{/if}}><i class="fa-solid fa-hammer"></i> {{localize "DXMT.Setup.Build"}}</button>
   {{/if}}

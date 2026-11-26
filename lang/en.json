@@ -36,7 +36,30 @@
       "AddPC": "Add PC",
       "AddNPC": "Add NPC",
       "NoFixtures": "No actors yet. Add a PC or an NPC, or drag an actor here.",
-      "DropItemOnActor": "Drop items onto one of the actors."
+      "DropItemOnActor": "Drop items onto one of the actors.",
+      "Steps": "Steps",
+      "NoSteps": "No steps yet. Build the setup, then press Record and play the test: use items and spells, roll, target, move tokens, edit sheets. Each thing you do becomes a step.",
+      "Record": "Record",
+      "RemoveStep": "Remove this step",
+      "ClearSteps": "Remove all steps",
+      "ClearStepsConfirm": "Remove all {count} steps of this test? (Nothing is saved until you press Save.)",
+      "Changes": "{count} values changed",
+      "ChangesHint": "Values of the test's actors that changed after this step"
+    },
+    "Recorder": {
+      "Title": "Recording",
+      "Recording": "Recording",
+      "Paused": "Paused",
+      "Waiting": "Play the test: use items, roll, target, move…",
+      "Pause": "Pause",
+      "Resume": "Resume",
+      "Checkpoint": "Checkpoint",
+      "CheckpointHint": "Add an empty step here, so values can be checked at this point",
+      "Stop": "Stop",
+      "Already": "A recording is already running.",
+      "NeedSetup": "Build this test's setup first: steps refer to its actors.",
+      "Added": "Added {count} recorded steps. Save the test to keep them.",
+      "Saved": "Saved {count} recorded steps into the test."
     },
     "Quick": {
       "Group": { "vitals": "Vitals", "speed": "Speed", "abilities": "Abilities" },

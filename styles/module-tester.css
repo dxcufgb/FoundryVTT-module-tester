@@ -65,4 +65,31 @@
 .dxmt-spacer { flex: 1; }
 .dxmt-dirty { font-size: 0.85em; color: var(--color-level-warning, #d99a00); }
 
+/* Steps */
+.dxmt-h3-tool { font-size: 0.8em; margin-left: 0.5rem; opacity: 0.7; }
+.dxmt-steps { list-style: none; margin: 0.25rem 0; padding: 0; }
+.dxmt-step { padding: 0.25rem 0.4rem; border-left: 3px solid var(--color-border, #7a7971); margin: 0.2rem 0; }
+.dxmt-step-action { border-left-color: var(--color-warm-2, #ff6400); }
+.dxmt-step-observation { border-left-color: #4a8fc4; }
+.dxmt-step-checkpoint { border-left-color: var(--color-level-success, #3a8f3a); }
+.dxmt-step-row { display: flex; gap: 0.5rem; align-items: center; }
+.dxmt-step-n { opacity: 0.5; width: 1.6rem; text-align: right; font-size: 0.85em; }
+.dxmt-step-text { flex: 1; min-width: 0; }
+.dxmt-step-detail { margin-left: 2.1rem; font-size: 0.85em; opacity: 0.85; }
+.dxmt-step-changes { margin-left: 2.1rem; font-size: 0.85em; }
+.dxmt-step-changes ul { margin: 0.2rem 0; padding-left: 1rem; max-height: 12rem; overflow-y: auto; }
+
+/* Recording bar */
+.dxmt-recorder .window-content { padding: 0.4rem 0.6rem; }
+.dxmt-rec-head { display: flex; gap: 0.5rem; align-items: center; }
+.dxmt-rec-dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: #d33; animation: dxmt-blink 1.2s infinite; }
+.dxmt-rec-dot.dxmt-paused { background: #888; animation: none; }
+@keyframes dxmt-blink { 50% { opacity: 0.3; } }
+.dxmt-rec-steps { list-style: none; margin: 0.4rem 0; padding: 0; font-size: 0.9em; min-height: 1.2rem; }
+.dxmt-rec-steps li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 0.4rem; border-left: 2px solid transparent; }
+.dxmt-rec-steps .dxmt-step-action { border-left-color: var(--color-warm-2, #ff6400); }
+.dxmt-rec-steps .dxmt-step-observation { border-left-color: #4a8fc4; }
+.dxmt-rec-foot { display: flex; gap: 0.3rem; }
+.dxmt-rec-foot button { flex: 1; }
+
 .dxmt-foot { padding: 0.3rem 0.5rem; font-size: 0.8em; opacity: 0.6; border-top: 1px solid var(--color-border, #7a7971); }

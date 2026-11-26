@@ -10,6 +10,7 @@ import {
   applyQuickDefaults, stripQuickDefaults
 } from "../scripts/fixture-rules.js";
 import { flattenPaths, completePath, valueHint } from "../scripts/paths.js";
+import { plainData, snapshotDiff, reverseAliases, rollRecord, cleanChanges, describeStep } from "../scripts/step-rules.js";
 
 assert.equal(suiteDir("dxcufgbs-quest-log"), "modules/dxcufgbs-quest-log/tests");
 assert.deepEqual(emptySuite("m"), { schema: 1, module: "m", revision: 0, folders: [], tests: [] });
@@ -198,3 +199,42 @@ assert.equal(valueHint({ leaf: true, value: undefined }), "–");
 assert.equal(valueHint({ leaf: true, value: null }), "null");
 
 console.log("path completion: all checks passed");
+
+// ---- Step rules
+class Model { constructor() { this.hp = { value: 7 }; this._source = { x: 1 }; this.parent = {}; this.fn = () => 1; } }
+const live = new Model();
+live.statuses = new Set(["prone", "blinded"]);
+live.doc = { documentName: "Actor" };
+live.inf = Infinity;
+live.self = live;                                               // a cycle
+assert.deepEqual(plainData(live), { hp: { value: 7 }, statuses: ["blinded", "prone"], inf: null });
+assert.deepEqual(plainData({ m: new Map([["a", 1]]), arr: [1, undefined] }), { m: { a: 1 }, arr: [1, null] });
+
+assert.deepEqual(snapshotDiff({ pc1: { hp: 10, s: ["a"] }, gone: 1 }, { pc1: { hp: 7, s: ["a"] }, added: 2 }), {
+  "pc1.hp": { from: 10, to: 7 }, gone: { from: 1, to: null }, added: { from: null, to: 2 }
+});
+assert.deepEqual(snapshotDiff({ a: [1, 2] }, { a: [1, 2] }), {});
+assert.deepEqual(snapshotDiff({ a: [1, 2] }, { a: [2, 1] }), { a: { from: [1, 2], to: [2, 1] } });
+
+assert.equal(reverseAliases({ pc1: "Actor.a", "pc1.token": "Scene.s.Token.t" }).get("Scene.s.Token.t"), "pc1.token");
+
+assert.deepEqual(rollRecord({ formula: "2d20kh", total: 9, dice: [{ faces: 20, results: [{ result: 2, active: false }, { result: 9, active: true }] }] }),
+  { formula: "2d20kh", total: 9, dice: [{ faces: 20, results: [2, 9], dropped: [0] }] });
+assert.deepEqual(rollRecord({ formula: "1d6+2", total: 5, dice: [{ faces: 6, results: [{ result: 3, active: true }] }] }).dice,
+  [{ faces: 6, results: [3] }]);
+
+assert.deepEqual(cleanChanges({ _id: "x", system: { attributes: { hp: { value: 5 } } }, _stats: { m: 1 }, flags: { "-=old": null } }),
+  { "system.attributes.hp.value": 5 });
+
+assert.equal(describeStep({ op: "useActivity", actor: "npc1", item: { name: "Scimitar" }, activity: { name: "Attack" }, targets: ["pc1"] }),
+  "npc1 uses Scimitar (Attack) → pc1");
+assert.equal(describeStep({ op: "roll", actor: "pc1", type: "skill", skill: "acr", advantageMode: 1, rolls: [{ total: 9 }] }),
+  "pc1 rolls skill acr (advantage): 9");
+assert.equal(describeStep({ op: "roll", actor: "npc1", type: "attack", activity: { id: "a" }, item: { alias: "scimitar" }, rolls: [{ total: 18 }] }),
+  "npc1 rolls attack scimitar: 18");
+assert.equal(describeStep({ op: "target", targets: [] }), "clear targets");
+assert.equal(describeStep({ op: "update", actor: "pc1", changes: { a: 1, b: 2, c: 3 } }), "pc1: a, b +1");
+assert.equal(describeStep({ op: "dialog", title: "Check", answer: { button: "advantage" } }), "dialog: Check → advantage");
+assert.equal(describeStep({ op: "checkpoint" }), "checkpoint");
+
+console.log("step rules: all checks passed");

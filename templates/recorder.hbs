@@ -1,0 +1,19 @@
+<section class="dxmt-recorder-body">
+  <header class="dxmt-rec-head">
+    <span class="dxmt-rec-dot {{#if paused}}dxmt-paused{{/if}}"></span>
+    <strong>{{testName}}</strong>
+    <span class="dxmt-hint">{{#if paused}}{{localize "DXMT.Recorder.Paused"}}{{else}}{{localize "DXMT.Recorder.Recording"}}{{/if}} · {{localize "DXMT.Suite.Steps" count=count}}</span>
+  </header>
+  <ol class="dxmt-rec-steps">
+    {{#each recent}}<li class="dxmt-step-{{kind}}">{{text}}{{#if changed}} <span class="dxmt-count">Δ{{changed}}</span>{{/if}}</li>{{else}}<li class="dxmt-hint">{{localize "DXMT.Recorder.Waiting"}}</li>{{/each}}
+  </ol>
+  <footer class="dxmt-rec-foot">
+    {{#if paused}}
+    <button type="button" data-action="dxmtRecResume"><i class="fa-solid fa-play"></i> {{localize "DXMT.Recorder.Resume"}}</button>
+    {{else}}
+    <button type="button" data-action="dxmtRecPause"><i class="fa-solid fa-pause"></i> {{localize "DXMT.Recorder.Pause"}}</button>
+    {{/if}}
+    <button type="button" data-action="dxmtRecCheckpoint" data-tooltip="DXMT.Recorder.CheckpointHint"><i class="fa-solid fa-flag"></i> {{localize "DXMT.Recorder.Checkpoint"}}</button>
+    <button type="button" data-action="dxmtRecStop"><i class="fa-solid fa-stop"></i> {{localize "DXMT.Recorder.Stop"}}</button>
+  </footer>
+</section>

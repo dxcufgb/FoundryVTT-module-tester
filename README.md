@@ -12,7 +12,7 @@ Test your Foundry modules by playing them. Record a test in a live world, set th
 
 **Foundry VTT:** v13 · **System:** any (dnd5e adds activities, spell slots and rolls)
 
-> Early development: the suite window, its folder tree and test setups work. Recording and running follow.
+> Early development: the suite window, its folder tree, test setups and recording work. Expected values and running follow.
 
 ## Installation
 
@@ -35,6 +35,11 @@ https://github.com/dxcufgb/FoundryVTT-module-tester/releases/latest/download/mod
   - **conditions**
   - **a token position** on a throwaway test scene
 - **Build and tear down:** **Build setup** creates the actors in a "Module Tester (run)" folder, with their items, slots and conditions, and places tokens on a test scene. **Tear down** deletes everything the build made and goes back to the scene you were on. Every document is recorded as it's created, so a build that fails halfway cleans up after itself, and the suite window offers teardown even after a reload. One setup can be in the world at a time.
+- **Recording:** with a test's setup built, press **Record** in its editor and play the test. A recording bar shows the latest steps, with **Pause**, **Checkpoint** (an empty step to check values at) and **Stop**. The recorder listens to what happens, not to mouse clicks:
+  - **actions:** activity use (with the final usage settings, such as the spell slot), every dnd5e roll (type, advantage, every die result), targeting, token moves, sheet edits, items added or removed, conditions switched
+  - **observations:** dialogs (with the button you pressed and the form's values) and chat messages
+  
+  After each burst of activity (an attack with its dialog, rolls and chat), the values of the test's actors that changed are stored on the burst's last step, such as `pc1.system.spells.spell1.value: 2 → 1`. Sheet edits made *during* an attack or spell count as its consequences, not as separate steps. Stopping adds the steps to the editor, where **Save** keeps them. Chat messages and templates made while the setup is in the world are deleted with it on teardown.
 - **A suite per module:** a module's tests live in `modules/<module-id>/tests/dxmt-suite.json`, saved on every change. The file is written with sorted keys, so a git diff only shows real changes. If the file changed since the window loaded it (another GM, or a `git pull`), the save is refused and the newest version is loaded instead.
 
 ## Settings
@@ -54,7 +59,9 @@ api.currentRun();                                          // the setup in the w
 await api.teardown();                                      // delete everything it made
 ```
 
-Suite file shape: `folders` are `{id, name, parent}` and `tests` are `{id, name, folder, setup, steps, expect}`. A `parent` or `folder` of `null` means the top level. A folder export is `{kind: "dxmt-folder", schema, folders, tests}`. A test's `setup.fixtures` holds one entry per actor: `{alias, type, name, source, overrides, items, spellSlots, effects, token}`. `source` is `{kind: "blank"}`, `{kind: "uuid", uuid, label}` or `{kind: "data", data, label}`.
+Suite file shape: `folders` are `{id, name, parent}` and `tests` are `{id, name, folder, setup, steps, expect}`. A `parent` or `folder` of `null` means the top level. A folder export is `{kind: "dxmt-folder", schema, folders, tests}`. A test's `setup.fixtures` holds one entry per actor: `{alias, type, name, source, overrides, items, spellSlots, effects, token}`. `source` is `{kind: "blank"}`, `{kind: "uuid", uuid, label}` or `{kind: "data", data, label}`. A test's `steps` are `{id, kind, op, …, changes}`. `kind` is `action`, `observation` or `checkpoint`, and `changes` is `{path: {from, to}}`. Each `op` is described at the top of `scripts/step-rules.js`.
+
+Hooks fired by the module: `dxmtRunChanged(run|null)` after a build or teardown, `dxmtSuiteChanged(moduleId)` after a test is saved, and `dxmtRecordingChanged(recording|null)` while recording.
 
 ## Compatibility
 

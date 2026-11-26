@@ -95,6 +95,19 @@ export async function buildSetup(test, moduleId) {
   }
 }
 
+/** Adds a document made while the setup is in the world (a chat message, a template…) to what teardown deletes. */
+let trackQueue = Promise.resolve();
+export function trackInRun(uuid) {
+  // One at a time: messages created together would otherwise each read the same record and drop each other's uuid.
+  trackQueue = trackQueue.then(async () => {
+    const run = currentRun();
+    if (!run || run.created.includes(uuid)) return;
+    run.created.push(uuid);
+    await saveRun(run);
+  }).catch(err => console.error(`${MODULE_ID} | trackInRun`, err));
+  return trackQueue;
+}
+
 /** Deletes everything the current setup made (newest first) and returns to the scene that was viewed before. */
 export async function teardown() {
   const run = currentRun();

@@ -36,13 +36,26 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
   fills one shared `<datalist>` per window on every keystroke.
 - `scripts/fixtures.js` – `buildSetup` / `teardown` / `currentRun`. The world setting `run` lists every created
   document's uuid, written as each one is made; teardown deletes newest first and views `previousScene` again.
+- `scripts/step-rules.js` – pure step rules: the step shapes (header comment), `plainData` (JSON-safe copy of live
+  DataModels, derived values included), `snapshotDiff`, `reverseAliases`, `rollRecord`, `cleanChanges`, `describeStep`.
+- `scripts/recorder.js` – `Recording`: hooks → steps. Bursts close after `SETTLE` ms with no events and no tracked
+  dialog open; then fixture actors are snapshotted and the diff goes on the burst's last step. dnd5e sources:
+  `dnd5e.preUseActivity` opens a use step, `dnd5e.postUseActivity` fills its final `usage`;
+  `dnd5e.postRollConfiguration` (fires for every BasicRoll, `config.hookNames[0]` is the roll type) gives the Roll
+  objects, whose dice are read when the burst closes (they're evaluated by then; a combat-suite attack posts no chat).
+  Dialogs: any app whose class chain matches DialogV2 / Dialog5e / …Dialog / …Prompt; the answer is the clicked
+  `data-action` (header actions ignored) plus the form's values. Updates, item and effect changes are actions only
+  outside an activity/roll burst (`inAction`). Chat messages, templates and combats go into the run via `trackInRun`.
+- `scripts/apps/recorder-bar.js` – the recording bar; closing it stops the recording; steps go to the open editor's
+  `appendSteps`, or straight into the suite file.
 - `scripts/apps/test-editor.js` – the test editor (one window per test id). Edits a working copy; Save writes it into
   the freshest suite (refused if that test changed on disk since it was opened); Build uses the working copy.
 - `scripts/util.js` – `MODULE_ID`, `t()`, `escapeHTML`, `isResponsibleGM`.
 - `scripts/apps/suite-app.js` – the suite window: module picker, the tree as flat rows indented by `--depth`,
   native HTML drag and drop, every change saved at once via `#change` (on a refused save it reloads the file).
-- `templates/suite.hbs`, `templates/editor.hbs`, `styles/module-tester.css`.
-- Custom hooks: `dxmtRunChanged(run|null)` after a build or teardown; `dxmtSuiteChanged(moduleId)` after an editor save.
+- `templates/suite.hbs`, `templates/editor.hbs`, `templates/recorder.hbs`, `styles/module-tester.css`.
+- Custom hooks: `dxmtRunChanged(run|null)` after a build or teardown; `dxmtSuiteChanged(moduleId)` after a save;
+  `dxmtRecordingChanged(recording|null)` on every recorded step, pause/resume and start/stop.
 - `tests/run-node.mjs` – asserts the pure rules in Node.
 - `lang/en.json` – keys under `DXMT`.
 
@@ -64,6 +77,11 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
 - Compendium sources are referenced by uuid and read on every run; world sources are copied (through `cleanDocData`)
   into the test, so a test never depends on world documents.
 - One setup in the world at a time. Every document a build makes goes into `run.created` the moment it exists.
+  `trackInRun` writes are queued one at a time, so documents made together don't overwrite each other's entry.
+- Steps name items by alias when they have one, else `{id, name}` (embedded ids survive actor creation, so items that
+  came with a source actor keep their id from run to run). Token steps use the actor alias, without `.token`.
+- Dice in steps are recorded results; M5's replay feeds them back. When pinning dice in live tests,
+  `CONFIG.Dice.randomUniform` is inverted (0.06 rolls 19 on a d20); always restore it.
 - dnd5e spell slots: value goes to `system.spells.<key>.value`, maximum to `.override`; applied after items, since
   class items change the computed maximum. A character's level comes from class items (`system.levels`).
 - The suite file shape and the `api` names never change once released (bump `schema` and migrate instead).

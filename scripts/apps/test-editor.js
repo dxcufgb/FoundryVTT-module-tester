@@ -11,6 +11,9 @@ import { serializeSuite } from "../suite.js";
 import { loadSuite, saveSuite } from "../store.js";
 import { buildSetup, teardown, currentRun } from "../fixtures.js";
 import { flattenPaths, completePath, valueHint } from "../paths.js";
+import { describeStep } from "../step-rules.js";
+import { currentRecording } from "../recorder.js";
+import { RecorderBar } from "./recorder-bar.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const TextEditor = () => foundry.applications.ux.TextEditor.implementation;
@@ -48,7 +51,10 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       dxmtRemoveEffect: TestEditor.#onRemoveEffect,
       dxmtSave: TestEditor.#onSave,
       dxmtBuild: TestEditor.#onBuild,
-      dxmtTeardown: TestEditor.#onTeardown
+      dxmtTeardown: TestEditor.#onTeardown,
+      dxmtRecord: TestEditor.#onRecord,
+      dxmtRemoveStep: TestEditor.#onRemoveStep,
+      dxmtClearSteps: TestEditor.#onClearSteps
     }
   };
 
@@ -73,6 +79,19 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     this.saved = null;       // the test as it was loaded or last saved, to spot unsaved changes and outside edits
     this.busy = false;
     this.runHook = Hooks.on("dxmtRunChanged", () => this.rendered && this.render());
+    this.recHook = Hooks.on("dxmtRecordingChanged", rec => {
+      // Re-render only when recording starts or stops, not on every recorded step.
+      const recording = !!rec;
+      if (recording !== this.wasRecording && this.rendered) this.render();
+      this.wasRecording = recording;
+    });
+  }
+
+  /** Recorded steps arrive here when a recording of this test stops while the editor is open. */
+  appendSteps(steps) {
+    this.test.steps = [...(this.test.steps ?? []), ...steps];
+    ui.notifications.info(t("Recorder.Added", { count: steps.length }));
+    this.render();
   }
 
   get title() {
@@ -131,6 +150,14 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         statuses: statuses.filter(s => !(fx.effects ?? []).includes(s.id)),
         token: fx.token, hasToken: !!fx.token
       })),
+      steps: (this.test.steps ?? []).map((s, i) => ({
+        i, n: i + 1, kind: s.kind, text: describeStep(s),
+        rolls: (s.rolls ?? []).map(r => `${r.formula} = ${r.total ?? "?"} [${r.dice.map(d => d.results.map((v, j) => (d.dropped?.includes(j) ? `~${v}~` : v)).join(",")).join(" | ")}]`),
+        answer: s.answer ? JSON.stringify(s.answer.values ?? {}) !== "{}" ? `${s.answer.button} ${JSON.stringify(s.answer.values)}` : s.answer.button : null,
+        changes: Object.entries(s.changes ?? {}).map(([path, c]) => ({ path, from: valueHint({ leaf: true, value: c.from }), to: valueHint({ leaf: true, value: c.to }) })),
+        changeCount: Object.keys(s.changes ?? {}).length
+      })),
+      recording: !!currentRecording(),
       problems: setupProblems(this.test.setup),
       pathListId: `${this.id}-paths`,
       dirty: this.dirty,
@@ -186,6 +213,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   _onClose(options) {
     super._onClose(options);
     Hooks.off("dxmtRunChanged", this.runHook);
+    Hooks.off("dxmtRecordingChanged", this.recHook);
   }
 
   /** Reads one changed input into the working copy. data-fx / data-item / data-ov locate it, name is the path. */
@@ -359,6 +387,30 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       ui.notifications.error(err.message);
     }
     this.busy = false;
+    this.render();
+  }
+
+  static async #onRecord() {
+    try {
+      await RecorderBar.record(this.test, this.moduleId);
+    } catch (err) {
+      ui.notifications.error(err.message);
+    }
+  }
+
+  static #onRemoveStep(event, target) {
+    this.test.steps.splice(Number(target.closest("[data-step]").dataset.step), 1);
+    this.render();
+  }
+
+  static async #onClearSteps() {
+    const ok = await foundry.applications.api.DialogV2.confirm({
+      window: { title: "DXMT.Editor.ClearSteps" },
+      content: `<p>${t("Editor.ClearStepsConfirm", { count: this.test.steps?.length ?? 0 })}</p>`,
+      rejectClose: false
+    });
+    if (!ok) return;
+    this.test.steps = [];
     this.render();
   }
 
