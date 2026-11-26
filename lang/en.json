@@ -1,0 +1,7 @@
+{
+  "DXMT": {
+    "GMOnly": "Only a GM can save test suites.",
+    "StaleSuite": "The test suite file changed since it was opened (another GM, or a git pull). Reopen it and try again.",
+    "SaveFailed": "Saving the test suite failed"
+  }
+}

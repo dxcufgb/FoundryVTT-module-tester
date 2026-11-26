@@ -1,0 +1,41 @@
+{
+  "id": "dxcufgbs-module-tester",
+  "title": "Dxcufgb's Module Tester",
+  "description": "Record tests in a live world, set expected values at every step, and run them again: fresh actors built from a defined setup, rolls and dialogs replayed, tests saved inside the module they test.",
+  "version": "0.1.0",
+  "authors": [
+    {
+      "name": "Dxcufgb",
+      "url": "https://github.com/Dxcufgb"
+    }
+  ],
+  "compatibility": {
+    "minimum": "13",
+    "verified": "13"
+  },
+  "url": "https://github.com/dxcufgb/FoundryVTT-module-tester",
+  "manifest": "https://github.com/dxcufgb/FoundryVTT-module-tester/releases/latest/download/module.json",
+  "download": "https://github.com/dxcufgb/FoundryVTT-module-tester/releases/latest/download/module.zip",
+  "bugs": "https://github.com/dxcufgb/FoundryVTT-module-tester/issues",
+  "readme": "https://github.com/dxcufgb/FoundryVTT-module-tester#readme",
+  "license": "LICENSE",
+  "esmodules": [
+    "scripts/main.js"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "relationships": {
+    "recommends": [
+      {
+        "id": "quench",
+        "type": "module",
+        "reason": "Import and run Quench test batches from the test suite."
+      }
+    ]
+  }
+}

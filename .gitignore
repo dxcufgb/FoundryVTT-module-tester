@@ -1,0 +1,20 @@
+# Build output (created by the release workflow)
+module.zip
+*.tmp.json
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+node_modules/
+
+# Local working files (push staging, backups)
+.push/
+*.log
+# LevelDB compendium packs: the .log file holds data, keep it; LOCK and LOG are runtime files
+!packs/**/*.log
+packs/**/LOCK
+packs/**/LOG
+packs/**/LOG.old

@@ -1,0 +1,11 @@
+{
+  "lint": "node tests/run-node.mjs",
+  "include": [
+    "module.json",
+    "scripts",
+    "lang",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ]
+}
