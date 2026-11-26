@@ -12,7 +12,7 @@ Test your Foundry modules by playing them. Record a test in a live world, set th
 
 **Foundry VTT:** v13 · **System:** any (dnd5e adds activities, spell slots and rolls)
 
-> Early development: the suite window, its folder tree, test setups, recording and expected values work. Running tests follows.
+> Early development: setups, recording, expected values and running work end to end. Optimising recordings and Quench import follow.
 
 ## Installation
 
@@ -45,11 +45,22 @@ https://github.com/dxcufgb/FoundryVTT-module-tester/releases/latest/download/mod
   - **checks:** = ≠ > ≥ < ≤, contains (lists, text), matches (a regular expression), exists, absent.
   
   Each expected value shows ✓ or ✗ for what the recording saw at that step, or ? when the recording never saw that value change; the run will check it then.
+- **Running tests:** ▶ on a test, on a folder (everything in it) or at the top of the window (every test). The editor's **Run** runs its version, saved or not. A run:
+  1. builds the setup;
+  2. replays each action, with every die showing what it showed in the recording, and dnd5e rolls and activities taking the answers their dialogs got (advantage, attack mode, critical, spell slot) without opening the dialogs. A module's own prompts are answered with the recorded button and form values, and a dialog the recording never saw is closed and noted;
+  3. waits for each step to settle, then checks that step's expected values;
+  4. tears everything down.
+  
+  The results window shows each test and step as ✓, ✗, error or skipped (configuration dialogs the replay answered directly), each failed check as "expected · got", and how long each step took. The last result shows as a badge next to each test. Replayed roll types: attack, damage, skill, tool, ability check, saving throw, concentration, death save.
 - **A suite per module:** a module's tests live in `modules/<module-id>/tests/dxmt-suite.json`, saved on every change. The file is written with sorted keys, so a git diff only shows real changes. If the file changed since the window loaded it (another GM, or a `git pull`), the save is refused and the newest version is loaded instead.
 
 ## Settings
 
-None in the settings menu. The last picked module is kept per browser (`dxcufgbs-module-tester.targetModule`), and the setup that's in the world now is kept in a hidden world setting (`dxcufgbs-module-tester.run`).
+GM only:
+- **Keep the setup after a failed run** (off): leave a failed test's actors, scene and chat in the world to look at. Tear them down from the Module Tester window.
+- **Stop a folder run at the first failure** (off).
+
+Hidden: the last picked module is kept per browser (`dxcufgbs-module-tester.targetModule`), The setup that's in the world now (`dxcufgbs-module-tester.run`) and the last result of every test (`dxcufgbs-module-tester.results`) are world settings.
 
 ## API / integration
 
@@ -62,11 +73,27 @@ api.openTest("dxcufgbs-quest-log", testId);                // a test in the edit
 const aliases = await api.buildSetup(test, "dxcufgbs-quest-log"); // {pc1: uuid, "pc1.shield": uuid, "pc1.token": uuid}
 api.currentRun();                                          // the setup in the world now, or null
 await api.teardown();                                      // delete everything it made
+const result = await api.runTest(test, "dxcufgbs-quest-log");   // {status: "pass"|"fail"|"error", steps: […]}
+const results = await api.runTests(suite.tests, "dxcufgbs-quest-log");
+api.lastResults("dxcufgbs-quest-log");                     // {[testId]: {status, at, duration, failed}}
 ```
+
+To run a whole suite from a macro or a browser-automation script: `const api = game.modules.get("dxcufgbs-module-tester").api; const s = await api.loadSuite(id); (await api.runTests(s.tests, id)).every(r => r.status === "pass")`.
 
 Suite file shape: `folders` are `{id, name, parent}` and `tests` are `{id, name, folder, setup, steps, expect}`. A `parent` or `folder` of `null` means the top level. A folder export is `{kind: "dxmt-folder", schema, folders, tests}`. A test's `setup.fixtures` holds one entry per actor: `{alias, type, name, source, overrides, items, spellSlots, effects, token}`. `source` is `{kind: "blank"}`, `{kind: "uuid", uuid, label}` or `{kind: "data", data, label}`. A test's `steps` are `{id, kind, op, …, changes}`. `kind` is `action`, `observation` or `checkpoint`, and `changes` is `{path: {from, to}}`. Each `op` is described at the top of `scripts/step-rules.js`. A test's `expect` is `{[stepId]: [{path, op, value}]}`, with `op` one of `eq ne gt gte lt lte contains matches exists absent`.
 
-Hooks fired by the module: `dxmtRunChanged(run|null)` after a build or teardown, `dxmtSuiteChanged(moduleId)` after a test is saved, and `dxmtRecordingChanged(recording|null)` while recording.
+Hooks fired by the module:
+- `dxmtRunChanged(run|null)` after a build or teardown
+- `dxmtSuiteChanged(moduleId)` after a test is saved
+- `dxmtRecordingChanged(recording|null)` while recording
+- `dxmtTestRunChanged(run|null)` when a test run starts or ends
+- `dxmtTestProgress(run, result)` after each replayed step
+- `dxmtResultsChanged(moduleId)` after a run's results are stored
+
+## Compatibility notes
+
+- The replay puts its recorded dice in through Foundry's dice fulfillment, as the default method during a run. A method you picked for a die in **Configure Dice** still wins for that die, so leave dice on the default for tests.
+- Modules that change workflows (midi-qol, automated reactions) are replayed as they are. Record and run with the same modules active.
 
 ## Compatibility
 

@@ -15,22 +15,37 @@
  *                                ({pc1: uuid, "pc1.shield": uuid, "pc1.token": uuid}). One setup at a time.
  *   teardown()                   deletes everything the current setup made
  *   currentRun()                 the setup in the world now ({testName, testId, moduleId, created, aliases}) or null
+ *   runTest(test, moduleId)      GM only; builds, replays, checks and tears down one test; returns its result
+ *                                ({testId, name, status: "pass"|"fail"|"error", duration, steps: [{status, checks,…}]})
+ *   runTests(tests, moduleId)    runs tests one after another; returns their results
+ *   lastResults(moduleId)        {[testId]: {status, at, duration, failed}}
  */
 import { MODULE_ID } from "./suite.js";
 import { loadSuite, saveSuite } from "./store.js";
 import { buildSetup, teardown, currentRun, RUN_SETTING } from "./fixtures.js";
 import { SuiteApp } from "./apps/suite-app.js";
 import { TestEditor } from "./apps/test-editor.js";
+import { runTest, runTests, lastResults, RESULTS_SETTING } from "./runner.js";
 
 Hooks.once("init", () => {
   // The module last picked in the suite window, per browser.
   game.settings.register(MODULE_ID, "targetModule", { scope: "client", config: false, type: String, default: "" });
   // The setup that is in the world now, with every document it made, so it can be torn down even after a reload.
   game.settings.register(MODULE_ID, RUN_SETTING, { scope: "world", config: false, type: Object, default: null });
+  // The last result of every test, per module (for the badges in the suite window).
+  game.settings.register(MODULE_ID, RESULTS_SETTING, { scope: "world", config: false, type: Object, default: {} });
+  game.settings.register(MODULE_ID, "keepOnFailure", {
+    name: "DXMT.Settings.KeepOnFailure.Name", hint: "DXMT.Settings.KeepOnFailure.Hint",
+    scope: "world", config: true, restricted: true, type: Boolean, default: false
+  });
+  game.settings.register(MODULE_ID, "stopOnFailure", {
+    name: "DXMT.Settings.StopOnFailure.Name", hint: "DXMT.Settings.StopOnFailure.Hint",
+    scope: "world", config: true, restricted: true, type: Boolean, default: false
+  });
   game.modules.get(MODULE_ID).api = {
     open: () => SuiteApp.open(),
     openTest: (moduleId, testId) => TestEditor.open(moduleId, testId),
-    loadSuite, saveSuite, buildSetup, teardown, currentRun
+    loadSuite, saveSuite, buildSetup, teardown, currentRun, runTest, runTests, lastResults
   };
 });
 

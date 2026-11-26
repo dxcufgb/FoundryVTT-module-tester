@@ -7,6 +7,9 @@ import { buildTree, addFolder, addTest, rename, move, remove, exportFolder, impo
 import { loadSuite, saveSuite } from "../store.js";
 import { currentRun, teardown } from "../fixtures.js";
 import { TestEditor } from "./test-editor.js";
+import { ResultsApp } from "./results-app.js";
+import { lastResults } from "../runner.js";
+import { testsInFolder } from "../run-rules.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const DRAG_TYPE = "dxmt-node";
@@ -16,16 +19,23 @@ function testableModules() {
   return game.modules.filter(m => m.active).sort((a, b) => a.title.localeCompare(b.title));
 }
 
+const RESULT_ICONS = { pass: "fa-circle-check", fail: "fa-circle-xmark", error: "fa-triangle-exclamation" };
+
 /** The tree as flat rows for the template: folders first, then tests, indented by depth; collapsed folders hide their content. */
-function toRows(node, collapsed, depth = 0, out = []) {
+function toRows(node, collapsed, results, depth = 0, out = []) {
   for (const f of node.folders) {
     const open = !collapsed.has(f.id);
     const count = countTests(f);
     out.push({ kind: "folder", id: f.id, name: f.name, depth, open, count });
-    if (open) toRows(f, collapsed, depth + 1, out);
+    if (open) toRows(f, collapsed, results, depth + 1, out);
   }
   for (const test of node.tests) {
-    out.push({ kind: "test", id: test.id, name: test.name, depth, folder: test.folder, steps: test.steps?.length ?? 0 });
+    const last = results[test.id];
+    out.push({
+      kind: "test", id: test.id, name: test.name, depth, folder: test.folder, steps: test.steps?.length ?? 0,
+      result: last ? { status: last.status, icon: RESULT_ICONS[last.status] ?? RESULT_ICONS.error,
+        tooltip: t(`Results.Last.${last.status}`, { date: new Date(last.at).toLocaleString(), failed: last.failed }) } : null
+    });
   }
   return out;
 }
@@ -48,6 +58,8 @@ export class SuiteApp extends HandlebarsApplicationMixin(ApplicationV2) {
       dxmtImport: SuiteApp.#onImport,
       dxmtReload: SuiteApp.#onReload,
       dxmtOpenTest: SuiteApp.#onOpenTest,
+      dxmtRunTest: SuiteApp.#onRunTest,
+      dxmtRunFolder: SuiteApp.#onRunFolder,
       dxmtTeardown: SuiteApp.#onTeardown
     }
   };
@@ -88,7 +100,7 @@ export class SuiteApp extends HandlebarsApplicationMixin(ApplicationV2) {
       modules: testableModules().map(m => ({ id: m.id, title: m.title, selected: m.id === this.moduleId })),
       hasModule: !!this.moduleId,
       error: this.error,
-      rows: toRows(tree, this.collapsed),
+      rows: toRows(tree, this.collapsed, this.moduleId ? lastResults(this.moduleId) : {}),
       file: this.moduleId ? `modules/${this.moduleId}/tests/dxmt-suite.json` : "",
       revision: this.suite?.revision ?? 0,
       run: currentRun()
@@ -101,6 +113,7 @@ export class SuiteApp extends HandlebarsApplicationMixin(ApplicationV2) {
     await super._onFirstRender(context, options);
     this.hooks = [
       ["dxmtRunChanged", Hooks.on("dxmtRunChanged", () => this.render())],
+      ["dxmtResultsChanged", Hooks.on("dxmtResultsChanged", () => this.render())],
       ["dxmtSuiteChanged", Hooks.on("dxmtSuiteChanged", async id => {
         if (id !== this.moduleId) return;
         await this.#load();
@@ -277,5 +290,22 @@ export class SuiteApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onTeardown() {
     await teardown();
+  }
+
+  /** Runs the saved version of a test (the file is re-read, so the newest one runs). */
+  static async #onRunTest(event, target) {
+    const id = target.closest(".dxmt-row").dataset.id;
+    await this.#load();
+    const test = this.suite?.tests.find(x => x.id === id);
+    if (test) await ResultsApp.run([test], this.moduleId);
+  }
+
+  /** Runs every test in a folder and the folders below it (no folder: the whole suite). */
+  static async #onRunFolder(event, target) {
+    await this.#load();
+    if (!this.suite) return;
+    const tests = testsInFolder(buildTree(this.suite), target.closest(".dxmt-row")?.dataset.id ?? null);
+    if (!tests.length) return ui.notifications.warn(t("Run.NoTests"));
+    await ResultsApp.run(tests, this.moduleId);
   }
 }

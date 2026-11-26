@@ -179,6 +179,7 @@
   <button type="button" data-action="dxmtTeardown" {{#if busy}}disabled{{/if}} {{#if recording}}disabled{{/if}}><i class="fa-solid fa-broom"></i> {{localize "DXMT.Setup.Teardown"}}</button>
   {{else}}
   <button type="button" data-action="dxmtBuild" {{#if busy}}disabled{{/if}} {{#if run}}disabled{{/if}} {{#if problems.length}}disabled{{/if}}><i class="fa-solid fa-hammer"></i> {{localize "DXMT.Setup.Build"}}</button>
+  <button type="button" data-action="dxmtRun" {{#if busy}}disabled{{/if}} {{#if run}}disabled{{/if}} {{#if problems.length}}disabled{{/if}} data-tooltip="DXMT.Run.EditorHint"><i class="fa-solid fa-play"></i> {{localize "DXMT.Run.Button"}}</button>
   {{/if}}
 </footer>
 </div>

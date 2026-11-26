@@ -51,6 +51,17 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
   Dialogs: any app whose class chain matches DialogV2 / Dialog5e / …Dialog / …Prompt; the answer is the clicked
   `data-action` (header actions ignored) plus the form's values. Updates, item and effect changes are actions only
   outside an activity/roll burst (`inAction`). Chat messages, templates and combats go into the run via `trackInRun`.
+- `scripts/run-rules.js` – pure runner rules: `diceQueue`, `takeResult`, `advantageConfig`, `CONFIG_DIALOG`,
+  `chatMatches`, `checkStep`, `stepStatus`, `testStatus`, `testsInFolder`.
+- `scripts/runner.js` – `TestRun`: build → install → steps → uninstall → teardown (unless `keepOnFailure` and
+  not passed) → `results` setting. Dice: a non-interactive `dxmt` fulfillment method is `defaultMethod` during
+  a run (DiceTerm calls `diceConfiguration[die] || defaultMethod`; a handler returning undefined leaves the die
+  random). A use step pre-queues the dice of the roll steps after it, and a roll the action made by itself is
+  claimed by the matching roll step instead of rolled again. Uses and rolls replay with `configure: false`
+  (`subsequentActions: false` on uses); the dialog step before a roll supplies attack mode / critical. Other dialogs
+  are answered at render from the next matching dialog step; unrecorded ones are closed and noted. Each step
+  settles (no watched hook for `SETTLE` ms) before its expectations are checked against `snapshotRun`.
+- `scripts/apps/results-app.js` – the results window (live progress via `dxmtTestProgress`).
 - `scripts/apps/recorder-bar.js` – the recording bar; closing it stops the recording; steps go to the open editor's
   `appendSteps`, or straight into the suite file.
 - `scripts/apps/test-editor.js` – the test editor (one window per test id). Edits a working copy; Save writes it into
@@ -58,7 +69,8 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
 - `scripts/util.js` – `MODULE_ID`, `t()`, `escapeHTML`, `isResponsibleGM`.
 - `scripts/apps/suite-app.js` – the suite window: module picker, the tree as flat rows indented by `--depth`,
   native HTML drag and drop, every change saved at once via `#change` (on a refused save it reloads the file).
-- `templates/suite.hbs`, `templates/editor.hbs`, `templates/recorder.hbs`, `styles/module-tester.css`.
+- `templates/suite.hbs`, `templates/editor.hbs`, `templates/recorder.hbs`, `templates/results.hbs`,
+  `styles/module-tester.css`.
 - Custom hooks: `dxmtRunChanged(run|null)` after a build or teardown; `dxmtSuiteChanged(moduleId)` after a save;
   `dxmtRecordingChanged(recording|null)` on every recorded step, pause/resume and start/stop.
 - `tests/run-node.mjs` – asserts the pure rules in Node.
@@ -78,6 +90,8 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
 - The file is written by `serializeSuite` only: sorted keys, two-space indent, trailing newline.
 - Every save re-reads the file and refuses when its `revision` moved (`isStale`); a save writes revision + 1.
 - Run results never go into the suite file, so running tests doesn't dirty the tested module's repo.
+- Expected values are checked when the step and everything it set off have settled, so a value expected on the
+  first step of a burst already sees that burst's results.
 - `test.expect` is keyed by step id; removing steps prunes it (`pruneExpectations`). Expected values edit in place
   (`#refreshExpectRow`), so typing never re-renders; only a check-type change or a tick re-renders.
 - Tests name documents by fixture alias (`pc1`, `npc1`, `pc1.shield`, `pc1.token`), never by document id.

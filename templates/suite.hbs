@@ -8,6 +8,7 @@
     </label>
     {{#if hasModule}}
     <div class="dxmt-tools">
+      <button type="button" data-action="dxmtRunFolder" data-tooltip="DXMT.Run.All"><i class="fa-solid fa-play"></i></button>
       <button type="button" data-action="dxmtNewFolder" data-tooltip="DXMT.Suite.NewFolder"><i class="fa-solid fa-folder-plus"></i></button>
       <button type="button" data-action="dxmtNewTest" data-tooltip="DXMT.Suite.NewTest"><i class="fa-solid fa-file-circle-plus"></i></button>
       <button type="button" data-action="dxmtImport" data-tooltip="DXMT.Suite.Import"><i class="fa-solid fa-file-import"></i></button>
@@ -33,6 +34,7 @@
           <i class="fa-solid {{#if open}}fa-folder-open{{else}}fa-folder{{/if}}"></i> {{name}} <span class="dxmt-count">{{count}}</span>
         </a>
         <span class="dxmt-row-tools">
+          <a data-action="dxmtRunFolder" data-tooltip="DXMT.Run.Folder"><i class="fa-solid fa-play"></i></a>
           <a data-action="dxmtNewTest" data-id="{{id}}" data-tooltip="DXMT.Suite.NewTest"><i class="fa-solid fa-file-circle-plus"></i></a>
           <a data-action="dxmtNewFolder" data-id="{{id}}" data-tooltip="DXMT.Suite.NewFolder"><i class="fa-solid fa-folder-plus"></i></a>
           <a data-action="dxmtImport" data-tooltip="DXMT.Suite.Import"><i class="fa-solid fa-file-import"></i></a>
@@ -42,7 +44,9 @@
         </span>
       {{else}}
         <a class="dxmt-name" data-action="dxmtOpenTest" data-tooltip="DXMT.Suite.OpenTest"><i class="fa-solid fa-vial"></i> {{name}} <span class="dxmt-count">{{localize "DXMT.Suite.Steps" count=steps}}</span></a>
+        {{#if result}}<i class="fa-solid {{result.icon}} dxmt-badge dxmt-{{result.status}}" data-tooltip="{{result.tooltip}}"></i>{{/if}}
         <span class="dxmt-row-tools">
+          <a data-action="dxmtRunTest" data-tooltip="DXMT.Run.Test"><i class="fa-solid fa-play"></i></a>
           <a data-action="dxmtRename" data-tooltip="DXMT.Suite.Rename"><i class="fa-solid fa-pen"></i></a>
           <a data-action="dxmtDelete" data-tooltip="DXMT.Suite.Delete"><i class="fa-solid fa-trash"></i></a>
         </span>

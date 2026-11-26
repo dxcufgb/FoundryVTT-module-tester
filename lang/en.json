@@ -54,6 +54,32 @@
       "Fail": "Doesn't hold for the recording (it saw {value})",
       "Unknown": "The recording didn't see this value change, so it can't tell yet. The run will check it."
     },
+    "Run": {
+      "Button": "Run",
+      "EditorHint": "Build the setup, replay the steps with their recorded dice and answers, check the expected values, tear down. Runs this window's version, saved or not.",
+      "Test": "Run this test",
+      "Folder": "Run every test in this folder",
+      "All": "Run every test",
+      "NoTests": "No tests to run here.",
+      "Busy": "A test is already running.",
+      "Recording": "Stop the recording first."
+    },
+    "Results": {
+      "Title": "Test results",
+      "Progress": "Running… {done} of {total} done",
+      "Summary": "{passed} passed · {failed} failed",
+      "Actual": "got",
+      "None": "No results yet.",
+      "Last": {
+        "pass": "Passed ({date})",
+        "fail": "{failed} steps failed ({date})",
+        "error": "Stopped with an error ({date})"
+      }
+    },
+    "Settings": {
+      "KeepOnFailure": { "Name": "Keep the setup after a failed run", "Hint": "Leave a failed test's actors, scene and chat in the world so you can look at them. Tear them down from the Module Tester window." },
+      "StopOnFailure": { "Name": "Stop a folder run at the first failure", "Hint": "When running several tests, stop after the first one that doesn't pass." }
+    },
     "Recorder": {
       "Title": "Recording",
       "Recording": "Recording",

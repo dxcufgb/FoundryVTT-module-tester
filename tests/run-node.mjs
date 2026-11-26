@@ -12,6 +12,9 @@ import {
 import { flattenPaths, completePath, valueHint } from "../scripts/paths.js";
 import { plainData, snapshotDiff, reverseAliases, rollRecord, cleanChanges, describeStep } from "../scripts/step-rules.js";
 import { checkValue, getPath, recordedValue, toggleExpectation, pruneExpectations } from "../scripts/expect-rules.js";
+import {
+  diceQueue, takeResult, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, testsInFolder
+} from "../scripts/run-rules.js";
 
 assert.equal(suiteDir("dxcufgbs-quest-log"), "modules/dxcufgbs-quest-log/tests");
 assert.deepEqual(emptySuite("m"), { schema: 1, module: "m", revision: 0, folders: [], tests: [] });
@@ -284,3 +287,52 @@ assert.deepEqual(ex, {});                                        // an emptied s
 assert.deepEqual(pruneExpectations({ s2: [{ path: "a" }], gone: [{ path: "b" }], s3: [] }, recSteps), { s2: [{ path: "a" }] });
 
 console.log("expectation rules: all checks passed");
+
+// ---- Run rules
+const rollStep = { rolls: [{ dice: [{ faces: 20, results: [2, 9], dropped: [0] }] }, { dice: [{ faces: 6, results: [1, 3] }] }] };
+const queue = diceQueue(rollStep);
+assert.deepEqual(queue, [{ faces: 20, result: 2 }, { faces: 20, result: 9 }, { faces: 6, result: 1 }, { faces: 6, result: 3 }]);
+assert.equal(takeResult(queue, 20), 2);
+assert.equal(takeResult(queue, 6), undefined);                  // a d6 where a d20 is queued: left random, queue kept
+assert.equal(queue.length, 3);
+assert.equal(takeResult(queue, 20), 9);
+assert.equal(takeResult([], 20), undefined);
+assert.deepEqual(diceQueue({}), []);
+
+assert.deepEqual(advantageConfig(1), { advantage: true });
+assert.deepEqual(advantageConfig(-1), { disadvantage: true });
+assert.deepEqual(advantageConfig(undefined), {});
+assert.ok(CONFIG_DIALOG.test("AttackRollConfigurationDialog") && CONFIG_DIALOG.test("ActivityUsageDialog"));
+assert.ok(!CONFIG_DIALOG.test("ReactionPrompt"));
+
+assert.ok(chatMatches({ speaker: "pc1", messageType: "usage", rollType: null }, { speaker: "pc1", messageType: "usage", rollType: "x" }));
+assert.ok(!chatMatches({ speaker: "pc1", messageType: "usage" }, { speaker: "npc1", messageType: "usage" }));
+
+const state = { pc1: { system: { attributes: { ac: { value: 15 } } }, effects: ["Prone", "Shield"] } };
+assert.deepEqual(checkStep([
+  { path: "pc1.system.attributes.ac.value", op: "gte", value: 15 },
+  { path: "pc1.effects", op: "contains", value: "Shield" },
+  { path: "step.rolls.0.total", op: "gte", value: 20 },
+  { path: "", op: "eq", value: 1 }                               // unfinished rows are ignored
+], state, { rolls: [{ total: 12 }] }), [
+  { path: "pc1.system.attributes.ac.value", op: "gte", expected: 15, actual: 15, pass: true },
+  { path: "pc1.effects", op: "contains", expected: "Shield", actual: ["Prone", "Shield"], pass: true },
+  { path: "step.rolls.0.total", op: "gte", expected: 20, actual: 12, pass: false }
+]);
+assert.deepEqual(checkStep([{ path: "pc1.nope", op: "eq", value: 1 }], state)[0].actual, null);
+
+assert.equal(stepStatus({ checks: [{ pass: true }] }), "pass");
+assert.equal(stepStatus({ checks: [{ pass: false }] }), "fail");
+assert.equal(stepStatus({ missing: true }), "fail");
+assert.equal(stepStatus({ error: "x", checks: [{ pass: false }] }), "error");
+assert.equal(stepStatus({ skipped: true }), "skipped");
+assert.equal(testStatus([{ status: "pass" }, { status: "skipped" }]), "pass");
+assert.equal(testStatus([{ status: "pass" }, { status: "fail" }]), "fail");
+assert.equal(testStatus([{ status: "fail" }, { status: "error" }]), "error");
+
+const runTree = buildTree(s);                                   // the suite from the tree tests above
+assert.deepEqual(testsInFolder(runTree, "A").map(t => t.id), ["t1", "t3"]);   // Reactions' test first, then Spells'
+assert.deepEqual(testsInFolder(runTree, null).map(t => t.id).sort(), ["t1", "t2", "t3"]);
+assert.deepEqual(testsInFolder(runTree, "missing"), []);
+
+console.log("run rules: all checks passed");

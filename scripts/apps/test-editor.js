@@ -61,6 +61,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       dxmtBuild: TestEditor.#onBuild,
       dxmtTeardown: TestEditor.#onTeardown,
       dxmtRecord: TestEditor.#onRecord,
+      dxmtRun: TestEditor.#onRun,
       dxmtRemoveStep: TestEditor.#onRemoveStep,
       dxmtAddExpect: TestEditor.#onAddExpect,
       dxmtRemoveExpect: TestEditor.#onRemoveExpect,
@@ -504,6 +505,20 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     this.busy = false;
     this.render();
+  }
+
+  /** Runs the working copy, so changes can be tried before they're saved. */
+  static async #onRun() {
+    if (this.busy) return;
+    this.busy = true;
+    this.render();
+    try {
+      const { ResultsApp } = await import("./results-app.js");
+      await ResultsApp.run([this.test], this.moduleId);
+    } finally {
+      this.busy = false;
+      this.render();
+    }
   }
 
   static async #onRecord() {

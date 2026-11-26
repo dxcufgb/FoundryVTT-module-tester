@@ -1,0 +1,32 @@
+<section class="dxmt-results-body">
+  {{#if running}}<p class="dxmt-results-progress"><i class="fa-solid fa-spinner fa-spin"></i> {{progress}}</p>{{/if}}
+  {{#if summary}}<p class="dxmt-results-summary">{{summary}}</p>{{/if}}
+  {{#each tests}}
+  <details class="dxmt-result dxmt-{{status}}" {{#if open}}open{{/if}}>
+    <summary><i class="fa-solid {{icon}}"></i> <strong>{{name}}</strong> <span class="dxmt-count">{{duration}}</span></summary>
+    {{#if error}}<p class="dxmt-error">{{error}}</p>{{/if}}
+    <ol class="dxmt-result-steps">
+      {{#each steps}}
+      <li class="dxmt-{{status}}">
+        <div class="dxmt-step-row">
+          <i class="fa-solid {{icon}}"></i>
+          <span class="dxmt-step-n">{{n}}</span>
+          <span class="dxmt-step-text">{{text}}</span>
+          <span class="dxmt-count">{{duration}}</span>
+        </div>
+        {{#if error}}<div class="dxmt-step-detail dxmt-error">{{error}}</div>{{/if}}
+        {{#each notes}}<div class="dxmt-step-detail"><i class="fa-solid fa-circle-info"></i> {{this}}</div>{{/each}}
+        {{#each checks}}
+        <div class="dxmt-step-detail dxmt-check {{#if pass}}dxmt-pass{{else}}dxmt-fail{{/if}}">
+          <i class="fa-solid {{#if pass}}fa-check{{else}}fa-xmark{{/if}}"></i>
+          <code>{{path}}</code> {{op}} <code>{{expected}}</code>{{#unless pass}} · {{localize "DXMT.Results.Actual"}} <code>{{actual}}</code>{{/unless}}
+        </div>
+        {{/each}}
+      </li>
+      {{/each}}
+    </ol>
+  </details>
+  {{else}}
+  {{#unless running}}<p class="dxmt-empty">{{localize "DXMT.Results.None"}}</p>{{/unless}}
+  {{/each}}
+</section>

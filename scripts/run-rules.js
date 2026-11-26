@@ -1,0 +1,70 @@
+// Pure rules for running a test. No Foundry globals: imported by `node tests/run-node.mjs`.
+import { checkValue, getPath } from "./expect-rules.js";
+
+/** A roll step's recorded dice, in the order they were rolled: [{faces, result}] (dropped dice included). */
+export function diceQueue(step) {
+  return (step?.rolls ?? []).flatMap(r => (r.dice ?? []).flatMap(d => d.results.map(result => ({ faces: d.faces, result }))));
+}
+
+/** Takes the next queued result for a die with `faces` faces; a mismatch (or an empty queue) leaves the die random. */
+export function takeResult(queue, faces) {
+  if (!queue.length || queue[0].faces !== faces) return undefined;
+  return queue.shift().result;
+}
+
+/** dnd5e roll config for a recorded advantage mode (1 advantage, -1 disadvantage). */
+export function advantageConfig(mode) {
+  return mode === 1 ? { advantage: true } : mode === -1 ? { disadvantage: true } : {};
+}
+
+/** Dialogs the replay never sees, because it rolls and uses activities without their configuration dialogs. */
+export const CONFIG_DIALOG = /RollConfigurationDialog$|^ActivityUsageDialog$/;
+
+/** Whether a chat message seen in the run is the one a recorded chat step describes. */
+export function chatMatches(recorded, actual) {
+  for (const key of ["speaker", "messageType", "rollType"]) {
+    if (recorded[key] !== null && recorded[key] !== undefined && recorded[key] !== actual[key]) return false;
+  }
+  return true;
+}
+
+/**
+ * Checks a step's expected values against the state after it ran (`state`, as snapshotRun gives it) and its own
+ * record (`record`, for "step.…" paths). Returns [{path, op, expected, actual, pass}].
+ */
+export function checkStep(expectations = [], state = {}, record = {}) {
+  return expectations.filter(e => e.path).map(e => {
+    const actual = e.path.startsWith("step.") ? getPath(record, e.path.slice(5)) : getPath(state, e.path);
+    return { path: e.path, op: e.op, expected: e.value, actual: actual ?? null, pass: checkValue(actual, e.op, e.value) };
+  });
+}
+
+/** A step's status from what happened to it: error > fail > pass (skipped stays skipped). */
+export function stepStatus({ error, skipped, checks = [], missing }) {
+  if (error) return "error";
+  if (skipped) return "skipped";
+  if (missing || checks.some(c => !c.pass)) return "fail";
+  return "pass";
+}
+
+/** A test's status from its steps: any error or failure makes it fail. */
+export function testStatus(steps) {
+  if (steps.some(s => s.status === "error")) return "error";
+  return steps.some(s => s.status === "fail") ? "fail" : "pass";
+}
+
+/** Every test in a folder and the folders below it, in tree order (folders, then tests, by name). */
+export function testsInFolder(tree, folderId) {
+  const find = node => {
+    if (folderId === null) return node;
+    for (const f of node.folders) {
+      if (f.id === folderId) return f;
+      const hit = find(f);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const collect = node => [...node.folders.flatMap(collect), ...node.tests];
+  const start = find(tree);
+  return start ? collect(start) : [];
+}

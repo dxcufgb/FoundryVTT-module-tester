@@ -92,6 +92,21 @@
 .dxmt-exp-status.dxmt-fail::before { content: "\f00d"; color: var(--color-level-error, #c33); }
 .dxmt-exp-status.dxmt-unknown::before { content: "\3f"; opacity: 0.6; }
 
+/* Results */
+.dxmt-badge { font-size: 0.9em; }
+.dxmt-badge.dxmt-pass, .dxmt-results .dxmt-pass > summary > i, .dxmt-result-steps .dxmt-pass > .dxmt-step-row > i, .dxmt-check.dxmt-pass > i { color: var(--color-level-success, #3a8f3a); }
+.dxmt-badge.dxmt-fail, .dxmt-badge.dxmt-error, .dxmt-results .dxmt-fail > summary > i, .dxmt-results .dxmt-error > summary > i,
+.dxmt-result-steps .dxmt-fail > .dxmt-step-row > i, .dxmt-result-steps .dxmt-error > .dxmt-step-row > i, .dxmt-check.dxmt-fail > i { color: var(--color-level-error, #c33); }
+.dxmt-result-steps .dxmt-skipped > .dxmt-step-row { opacity: 0.6; }
+.dxmt-results .window-content { padding: 0; }
+.dxmt-results-body { height: 100%; overflow-y: auto; padding: 0.5rem 0.75rem; }
+.dxmt-results-summary, .dxmt-results-progress { font-weight: bold; margin: 0 0 0.5rem; }
+.dxmt-result { margin: 0.3rem 0; padding: 0.3rem 0.4rem; border: 1px solid var(--color-border, #7a7971); border-radius: 4px; }
+.dxmt-result > summary { cursor: pointer; }
+.dxmt-result-steps { list-style: none; margin: 0.3rem 0 0; padding: 0; }
+.dxmt-result-steps li { margin: 0.15rem 0; }
+.dxmt-check code { font-size: 0.95em; }
+
 /* Recording bar */
 .dxmt-recorder .window-content { padding: 0.4rem 0.6rem; }
 .dxmt-rec-head { display: flex; gap: 0.5rem; align-items: center; }

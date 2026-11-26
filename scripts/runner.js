@@ -1,0 +1,326 @@
+// Runs a test: builds its setup, replays its action steps, checks its expected values, tears down.
+//
+// - Dice: a "dxmt" fulfillment method (CONFIG.Dice.fulfillment) is the default method during a run. It serves the
+//   recorded results of the roll steps, in order, and leaves a die random when nothing matching is queued. A per-die
+//   method the GM picked in the dice configuration still wins.
+// - Activities and rolls replay without their configuration dialogs (configure: false); the dialog steps that
+//   recorded those answers are fed into the calls instead (advantage, attack mode, critical).
+// - Other dialogs (a module's prompt) are answered when they open, with the button and form values the next matching
+//   dialog step recorded. A dialog nothing recorded is closed and noted on the step.
+// - A roll the replayed action makes by itself (a module rolling a save) is claimed by the matching roll step
+//   instead of being rolled twice.
+import { MODULE_ID } from "./suite.js";
+import { buildSetup, teardown, currentRun, trackInRun } from "./fixtures.js";
+import { snapshotRun, currentRecording } from "./recorder.js";
+import { rollRecord, reverseAliases, describeStep } from "./step-rules.js";
+import { diceQueue, takeResult, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus } from "./run-rules.js";
+
+const SETTLE = 400;
+const STEP_TIMEOUT = 15000;
+const WATCHED = ["ChatMessage", "Actor", "Item", "ActiveEffect", "Token", "Combat", "Combatant", "MeasuredTemplate"];
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+export const RESULTS_SETTING = "results";
+let running = null;
+export const currentTestRun = () => running;
+
+/** Last results per module and test: {[moduleId]: {[testId]: {status, at, duration, failed}}}. */
+export function lastResults(moduleId) {
+  return game.settings.get(MODULE_ID, RESULTS_SETTING)?.[moduleId] ?? {};
+}
+
+async function saveResult(moduleId, result) {
+  const all = foundry.utils.deepClone(game.settings.get(MODULE_ID, RESULTS_SETTING) ?? {});
+  all[moduleId] ??= {};
+  all[moduleId][result.testId] = {
+    status: result.status, at: result.startedAt, duration: result.duration,
+    failed: result.steps.filter(s => ["fail", "error"].includes(s.status)).length
+  };
+  await game.settings.set(MODULE_ID, RESULTS_SETTING, all);
+}
+
+class TestRun {
+  constructor(test, moduleId) {
+    this.test = test;
+    this.moduleId = moduleId;
+    this.queue = [];               // dice results the "dxmt" method serves next
+    this.chats = [];               // chat records not yet matched by a chat step
+    this.rolls = [];               // [{type, actor, rolls, claimed}] made since the last action
+    this.consumed = new Set();     // dialog step ids already answered
+    this.notes = [];               // things worth reporting on the current step
+    this.lastEvent = Date.now();
+    this.hooks = [];
+    this.index = 0;
+  }
+
+  // ---- environment
+
+  install() {
+    const touch = () => { this.lastEvent = Date.now(); };
+    const on = (name, fn) => this.hooks.push([name, Hooks.on(name, (...args) => {
+      touch();
+      try { fn?.apply(this, args); } catch (err) { console.error(`${MODULE_ID} | runner ${name}`, err); }
+    })]);
+    for (const type of WATCHED) for (const verb of ["create", "update", "delete"]) on(`${verb}${type}`);
+    on("createChatMessage", this.#onChat);
+    on("dnd5e.postRollConfiguration", this.#onRoll);
+    on("renderApplicationV2", this.#onDialog);
+
+    this.prevMethod = CONFIG.Dice.fulfillment.defaultMethod;
+    CONFIG.Dice.fulfillment.methods.dxmt = {
+      label: "Module Tester (recorded dice)", interactive: false,
+      handler: term => takeResult(this.queue, term.faces)
+    };
+    CONFIG.Dice.fulfillment.defaultMethod = "dxmt";
+  }
+
+  uninstall() {
+    for (const [name, id] of this.hooks) Hooks.off(name, id);
+    this.hooks = [];
+    CONFIG.Dice.fulfillment.defaultMethod = this.prevMethod ?? "";
+    delete CONFIG.Dice.fulfillment.methods.dxmt;
+  }
+
+  /** Waits until nothing has happened for SETTLE ms (at most STEP_TIMEOUT). */
+  async settle() {
+    const start = Date.now();
+    while (Date.now() - this.lastEvent < SETTLE && Date.now() - start < STEP_TIMEOUT) await wait(50);
+  }
+
+  // ---- lookups
+
+  #doc(alias) { return alias ? fromUuidSync(this.setup.aliases[alias]) : null; }
+  #token(alias) { return this.#doc(`${alias}.token`)?.object ?? null; }
+
+  #item(actor, ref) {
+    if (!actor || !ref) return null;
+    if (ref.alias) return this.#doc(`${this.aliasOf.get(actor.uuid)}.${ref.alias}`);
+    return actor.items.get(ref.id) ?? actor.items.getName(ref.name) ?? null;
+  }
+
+  #activity(item, ref) {
+    const list = item?.system.activities;
+    return list?.get(ref?.id) ?? list?.find(a => a.type === ref?.type) ?? null;
+  }
+
+  /** The answer the dialog step right before a roll recorded (advantage, attack mode, critical…). */
+  #configAnswer(index) {
+    const prev = this.test.steps[index - 1];
+    return prev?.op === "dialog" && CONFIG_DIALOG.test(prev.app) ? prev.answer : null;
+  }
+
+  // ---- hook handlers
+
+  #onChat(message) {
+    trackInRun(message.uuid);
+    const actor = message.speaker?.actor ? game.actors.get(message.speaker.actor) : null;
+    const flags = message.flags?.dnd5e ?? {};
+    this.chats.push({
+      speaker: this.aliasOf.get(actor?.uuid) ?? message.speaker?.alias ?? null,
+      messageType: flags.messageType ?? null, rollType: flags.roll?.type ?? null,
+      flavor: message.flavor ? message.flavor.replace(/<[^>]*>/g, "").trim() : null,
+      text: (message.content ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200),
+      totals: message.rolls?.map(r => r.total) ?? []
+    });
+  }
+
+  #onRoll(rolls, config) {
+    const subject = config.subject;
+    const actor = this.aliasOf.get((subject?.item ? subject.actor : subject)?.uuid);
+    if (actor) this.rolls.push({ type: config.hookNames?.[0], actor, rolls, claimed: false });
+  }
+
+  /** Answers a prompt with what the next matching dialog step recorded; closes one nothing recorded. */
+  #onDialog(app, element, context, options) {
+    if (!options?.isFirstRender || app.document || /^(SuiteApp|TestEditor|RecorderBar|ResultsApp)$/.test(app.constructor.name)) return;
+    const chain = [];
+    for (let c = app.constructor; c?.name; c = Object.getPrototypeOf(c)) chain.push(c.name);
+    if (!chain.some(name => /DialogV2|Dialog5e|Dialog$|Prompt$/.test(name))) return;
+    const step = this.test.steps.slice(this.index).find(s => s.op === "dialog" && !this.consumed.has(s.id)
+      && s.app === app.constructor.name);
+    setTimeout(() => {
+      if (!step?.answer) {
+        this.notes.push(`closed an unexpected dialog: ${app.title}`);
+        return app.close();
+      }
+      this.consumed.add(step.id);
+      const form = element.querySelector("form") ?? element;
+      for (const [name, value] of Object.entries(step.answer.values ?? {})) {
+        const field = form.querySelector(`[name="${CSS.escape(name)}"]`);
+        if (field) field.value = value;
+      }
+      const button = element.querySelector(`button[data-action="${CSS.escape(step.answer.button)}"]`)
+        ?? element.querySelector(`button[name="${CSS.escape(step.answer.button)}"]`);
+      if (button) button.click();
+      else { this.notes.push(`no "${step.answer.button}" button in ${app.title}`); app.close(); }
+    }, 50);
+  }
+
+  // ---- steps
+
+  /** Runs one step; returns its record (for "step." expectations) or throws. */
+  async #execute(step, index) {
+    const actor = this.#doc(step.actor);
+    switch (step.op) {
+      case "target": {
+        for (const t of [...game.user.targets]) t.setTarget(false, { releaseOthers: false });
+        step.targets.forEach((alias, i) => this.#token(alias)?.setTarget(true, { releaseOthers: i === 0 }));
+        return { targets: step.targets };
+      }
+      case "useActivity": {
+        const item = this.#item(actor, step.item);
+        const activity = this.#activity(item, step.activity);
+        if (!activity) throw new Error(`${step.actor} has no "${step.item?.alias ?? step.item?.name}" to use`);
+        if (step.targets?.length) step.targets.forEach((alias, i) => this.#token(alias)?.setTarget(true, { releaseOthers: i === 0 }));
+        this.rolls = [];
+        // Dice of the rolls this use may make by itself (the roll steps before the next other action) are served first.
+        this.queue = [];
+        for (const next of this.test.steps.slice(index + 1)) {
+          if (next.kind === "action" && next.op !== "roll") break;
+          if (next.op === "roll") this.queue.push(...diceQueue(next));
+        }
+        const results = await activity.use({ ...(step.usage ?? {}), subsequentActions: false }, { configure: false }, {});
+        return { usage: step.usage, message: !!results?.message };
+      }
+      case "roll": return this.#roll(step, index, actor);
+      case "move": {
+        const token = this.#doc(`${step.token}.token`);
+        const size = token?.parent?.grid?.size || 100;
+        await token?.update({ x: step.x * size, y: step.y * size }, { animate: false });
+        return { x: step.x, y: step.y };
+      }
+      case "update": {
+        const target = step.item ? this.#item(actor, step.item) : actor;
+        if (!target) throw new Error(`nothing to update for ${step.actor}`);
+        await target.update(step.changes);
+        return { changes: step.changes };
+      }
+      case "effect": await actor.toggleStatusEffect(step.status, { active: step.active }); return {};
+      case "createItem": await actor.createEmbeddedDocuments("Item", [step.data]); return {};
+      case "deleteItem": await this.#item(actor, step.item)?.delete(); return {};
+      case "dialog": {
+        if (CONFIG_DIALOG.test(step.app)) return { skipped: true, answer: step.answer };
+        const start = Date.now();
+        while (!this.consumed.has(step.id) && Date.now() - start < 3000) await wait(50);
+        return this.consumed.has(step.id) ? { answer: step.answer } : { missing: true };
+      }
+      case "chat": {
+        await this.settle();
+        const i = this.chats.findIndex(c => chatMatches(step, c));
+        if (i === -1) return { missing: true };
+        return this.chats.splice(i, 1)[0];
+      }
+      case "checkpoint": return {};
+      default: return { skipped: true };
+    }
+  }
+
+  async #roll(step, index, actor) {
+    // A roll the previous action already made by itself is claimed, not rolled again.
+    const auto = this.rolls.find(r => !r.claimed && r.type === step.type && r.actor === step.actor);
+    if (auto) {
+      auto.claimed = true;
+      return { rolls: auto.rolls.filter(r => r._evaluated).map(rollRecord), claimed: true };
+    }
+    this.queue = diceQueue(step);
+    const before = this.rolls.length;
+    const answer = this.#configAnswer(index);
+    const adv = advantageConfig(step.advantageMode);
+    const dialog = { configure: false };
+    const activity = step.activity ? this.#activity(this.#item(actor, step.item), step.activity) : null;
+    switch (step.type) {
+      case "attack":
+        if (!activity) throw new Error(`no attack for ${step.actor}`);
+        await activity.rollAttack({ ...adv, ...(answer?.values?.attackMode ? { attackMode: answer.values.attackMode } : {}) }, dialog, {});
+        break;
+      case "damage":
+        if (!activity) throw new Error(`no damage roll for ${step.actor}`);
+        await activity.rollDamage({ isCritical: answer?.button === "critical" }, dialog, {});
+        break;
+      case "skill": await actor.rollSkill({ skill: step.skill, ...adv }, dialog); break;
+      case "tool": case "toolCheck": await actor.rollToolCheck({ tool: step.tool, ...adv }, dialog); break;
+      case "abilityCheck": case "check": await actor.rollAbilityCheck({ ability: step.ability, ...adv }, dialog); break;
+      case "savingThrow": case "save": await actor.rollSavingThrow({ ability: step.ability, ...adv }, dialog); break;
+      case "concentration": await actor.rollConcentration({ ...adv }, dialog); break;
+      case "deathSave": await actor.rollDeathSave({ ...adv }, dialog); break;
+      default: return { skipped: true, note: `"${step.type}" rolls can't be replayed yet` };
+    }
+    if (this.queue.length) this.notes.push(`${this.queue.length} recorded dice weren't used`);
+    const made = this.rolls.slice(before);
+    made.forEach(r => { r.claimed = true; });
+    return { rolls: made.flatMap(r => r.rolls.filter(x => x._evaluated).map(rollRecord)) };
+  }
+
+  // ---- the run
+
+  async run() {
+    const startedAt = Date.now();
+    const result = { testId: this.test.id, name: this.test.name, moduleId: this.moduleId, startedAt, steps: [] };
+    await buildSetup(this.test, this.moduleId);
+    this.setup = currentRun();
+    this.aliasOf = reverseAliases(this.setup.aliases);
+    this.install();
+    try {
+      for (const [index, step] of (this.test.steps ?? []).entries()) {
+        this.index = index;
+        this.notes = [];
+        const t0 = Date.now();
+        let record = {};
+        let error = null;
+        try {
+          record = await Promise.race([
+            this.#execute(step, index),
+            wait(STEP_TIMEOUT).then(() => { throw new Error("timed out"); })
+          ]) ?? {};
+          await this.settle();
+        } catch (err) {
+          error = err.message ?? String(err);
+          console.error(`${MODULE_ID} | step ${index + 1}`, err);
+        }
+        const checks = error ? [] : checkStep(this.test.expect?.[step.id], snapshotRun(this.setup), { ...step, ...record });
+        const status = stepStatus({ error, skipped: record.skipped && !checks.length, checks, missing: record.missing });
+        if (record.note) this.notes.push(record.note);
+        if (record.missing) this.notes.push(step.op === "chat" ? "no matching chat message" : "the dialog didn't appear");
+        result.steps.push({ stepId: step.id, index, text: describeStep(step), status, error, checks, notes: [...this.notes], duration: Date.now() - t0 });
+        Hooks.callAll("dxmtTestProgress", this, result);
+      }
+    } finally {
+      this.uninstall();
+      result.status = testStatus(result.steps);
+      result.duration = Date.now() - startedAt;
+      const keep = game.settings.get(MODULE_ID, "keepOnFailure") && result.status !== "pass";
+      if (!keep) await teardown();
+    }
+    await saveResult(this.moduleId, result);
+    return result;
+  }
+}
+
+/** Runs one test (the copy given, so an unsaved editor version can be tried). Returns its result. */
+export async function runTest(test, moduleId) {
+  if (running) throw new Error(game.i18n.localize("DXMT.Run.Busy"));
+  if (currentRecording()) throw new Error(game.i18n.localize("DXMT.Run.Recording"));
+  if (currentRun()) throw new Error(game.i18n.localize("DXMT.Setup.AlreadyBuilt"));
+  running = new TestRun(structuredClone(test), moduleId);
+  Hooks.callAll("dxmtTestRunChanged", running);
+  try {
+    return await running.run();
+  } finally {
+    running = null;
+    Hooks.callAll("dxmtTestRunChanged", null);
+  }
+}
+
+/** Runs tests one after another. Stops at the first failure when the "stop on failure" setting is on. */
+export async function runTests(tests, moduleId) {
+  const results = [];
+  for (const test of tests) {
+    try {
+      results.push(await runTest(test, moduleId));
+    } catch (err) {
+      results.push({ testId: test.id, name: test.name, moduleId, status: "error", error: err.message, steps: [] });
+    }
+    if (results.at(-1).status !== "pass" && game.settings.get(MODULE_ID, "stopOnFailure")) break;
+  }
+  return results;
+}
