@@ -1,0 +1,141 @@
+<div class="dxmt-editor-root">
+<datalist class="dxmt-paths" id="{{pathListId}}"></datalist>
+<section class="dxmt-editor-body">
+  {{#if run}}
+  <div class="dxmt-run {{#if run.mine}}dxmt-run-mine{{/if}}">
+    <p>
+      <i class="fa-solid fa-flask-vial"></i>
+      {{#if run.mine}}{{localize "DXMT.Setup.InWorld"}}{{else}}{{localize "DXMT.Setup.OtherInWorld" name=run.testName}}{{/if}}
+    </p>
+    {{#if run.mine}}<ul class="dxmt-aliases">{{#each run.aliases}}<li><code>{{alias}}</code></li>{{/each}}</ul>{{/if}}
+    <button type="button" data-action="dxmtTeardown" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-broom"></i> {{localize "DXMT.Setup.Teardown"}}</button>
+  </div>
+  {{/if}}
+
+  {{#if problems.length}}
+  <ul class="dxmt-problems">{{#each problems}}<li><i class="fa-solid fa-triangle-exclamation"></i> {{this}}</li>{{/each}}</ul>
+  {{/if}}
+
+  <h3>{{localize "DXMT.Editor.Setup"}}</h3>
+  <p class="dxmt-hint">{{localize "DXMT.Editor.SetupHint"}}</p>
+
+  {{#each fixtures}}
+  <article class="dxmt-fixture" data-fx="{{i}}">
+    <header>
+      <input type="text" name="alias" value="{{alias}}" class="dxmt-alias" data-tooltip="DXMT.Editor.AliasHint">
+      <select name="type">{{#each types}}<option value="{{type}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+      <input type="text" name="name" value="{{name}}" placeholder="{{localize "DXMT.Editor.NamePlaceholder"}}">
+      <a data-action="dxmtRemoveFixture" data-tooltip="DXMT.Editor.RemoveFixture"><i class="fa-solid fa-trash"></i></a>
+    </header>
+
+    <p class="dxmt-source">
+      {{#if source}}
+        <i class="fa-solid {{#if source.copied}}fa-copy{{else}}fa-book-atlas{{/if}}"></i> {{source.label}}
+        <span class="dxmt-tag">{{#if source.copied}}{{localize "DXMT.Editor.Copied"}}{{else}}{{localize "DXMT.Editor.Referenced"}}{{/if}}</span>
+        <a data-action="dxmtClearSource" data-tooltip="DXMT.Editor.ClearSource"><i class="fa-solid fa-xmark"></i></a>
+      {{else}}
+        <i class="fa-regular fa-user"></i> {{localize "DXMT.Editor.Blank"}}
+      {{/if}}
+    </p>
+
+    {{#if quick}}
+    <div class="dxmt-section">
+      <h4>{{localize "DXMT.Editor.Common"}} <span class="dxmt-hint">{{localize "DXMT.Editor.CommonHint"}}</span></h4>
+      {{#each quick}}
+      <div class="dxmt-quick">
+        <span class="dxmt-quick-group">{{label}}</span>
+        {{#each fields}}
+        <label class="dxmt-slot"><span>{{label}}</span><input type="{{#if text}}text{{else}}number{{/if}}" name="quick.{{key}}" value="{{value}}" placeholder="–"></label>
+        {{/each}}
+      </div>
+      {{/each}}
+    </div>
+    {{/if}}
+
+    <div class="dxmt-section">
+      <h4>{{localize "DXMT.Editor.Overrides"}} <a data-action="dxmtAddOverride" data-tooltip="DXMT.Editor.AddOverride"><i class="fa-solid fa-plus"></i></a></h4>
+      {{#each overrides}}
+      <div class="dxmt-override" data-ov="{{j}}">
+        <input type="text" name="path" list="{{@root.pathListId}}" autocomplete="off" spellcheck="false" value="{{path}}" placeholder="system.attributes.hp.value">
+        <input type="text" name="value" value="{{value}}" placeholder="{{localize "DXMT.Editor.ValuePlaceholder"}}">
+        <a data-action="dxmtRemoveOverride"><i class="fa-solid fa-xmark"></i></a>
+      </div>
+      {{/each}}
+    </div>
+
+    <div class="dxmt-section">
+      <h4>{{localize "DXMT.Editor.Items"}}</h4>
+      {{#each items}}
+      <div class="dxmt-item" data-item="{{j}}">
+        <div class="dxmt-item-row">
+          <input type="text" name="alias" value="{{alias}}" class="dxmt-alias" data-tooltip="DXMT.Editor.AliasHint">
+          <span class="dxmt-item-label"><i class="fa-solid {{#if copied}}fa-copy{{else}}fa-book-atlas{{/if}}"></i> {{label}}</span>
+          <a data-action="dxmtAddOverride" data-tooltip="DXMT.Editor.AddOverride"><i class="fa-solid fa-sliders"></i></a>
+          <a data-action="dxmtRemoveItem" data-tooltip="DXMT.Editor.RemoveItem"><i class="fa-solid fa-trash"></i></a>
+        </div>
+        {{#each overrides}}
+        <div class="dxmt-override" data-ov="{{k}}">
+          <input type="text" name="path" list="{{@root.pathListId}}" autocomplete="off" spellcheck="false" value="{{path}}" placeholder="system.levels">
+          <input type="text" name="value" value="{{value}}" placeholder="{{localize "DXMT.Editor.ValuePlaceholder"}}">
+          <a data-action="dxmtRemoveOverride"><i class="fa-solid fa-xmark"></i></a>
+        </div>
+        {{/each}}
+      </div>
+      {{else}}
+      <p class="dxmt-hint">{{localize "DXMT.Editor.NoItems"}}</p>
+      {{/each}}
+    </div>
+
+    {{#if slots}}
+    <div class="dxmt-section">
+      <h4>{{localize "DXMT.Editor.Slots"}} <span class="dxmt-hint">{{localize "DXMT.Editor.SlotsHint"}}</span></h4>
+      <div class="dxmt-slots">
+        {{#each slots}}
+        <label class="dxmt-slot">
+          <span>{{label}}</span>
+          <input type="number" min="0" name="spellSlots.{{key}}.value" value="{{value}}" placeholder="–">
+          <span>/</span>
+          <input type="number" min="0" name="spellSlots.{{key}}.max" value="{{max}}" placeholder="–">
+        </label>
+        {{/each}}
+      </div>
+    </div>
+    {{/if}}
+
+    <div class="dxmt-section">
+      <h4>{{localize "DXMT.Editor.Conditions"}}</h4>
+      <div class="dxmt-chips">
+        {{#each effects}}<span class="dxmt-chip">{{name}} <a data-action="dxmtRemoveEffect" data-id="{{id}}"><i class="fa-solid fa-xmark"></i></a></span>{{/each}}
+        <select name="addEffect">
+          <option value="">{{localize "DXMT.Editor.AddCondition"}}</option>
+          {{#each statuses}}<option value="{{id}}">{{name}}</option>{{/each}}
+        </select>
+      </div>
+    </div>
+
+    <div class="dxmt-section dxmt-token">
+      <label><input type="checkbox" name="hasToken" {{#if hasToken}}checked{{/if}}> {{localize "DXMT.Editor.Token"}}</label>
+      {{#if hasToken}}
+      <label>x <input type="number" min="0" name="token.x" value="{{token.x}}"></label>
+      <label>y <input type="number" min="0" name="token.y" value="{{token.y}}"></label>
+      {{/if}}
+    </div>
+  </article>
+  {{else}}
+  <p class="dxmt-empty">{{localize "DXMT.Editor.NoFixtures"}}</p>
+  {{/each}}
+</section>
+
+<footer class="dxmt-editor-foot">
+  <button type="button" data-action="dxmtAddFixture" data-type="character"><i class="fa-solid fa-user-plus"></i> {{localize "DXMT.Editor.AddPC"}}</button>
+  <button type="button" data-action="dxmtAddFixture" data-type="npc"><i class="fa-solid fa-dragon"></i> {{localize "DXMT.Editor.AddNPC"}}</button>
+  <span class="dxmt-spacer"></span>
+  <span class="dxmt-dirty" {{#unless dirty}}hidden{{/unless}}>{{localize "DXMT.Editor.Unsaved"}}</span>
+  <button type="button" data-action="dxmtSave"><i class="fa-solid fa-floppy-disk"></i> {{localize "DXMT.Editor.Save"}}</button>
+  {{#if run.mine}}
+  <button type="button" data-action="dxmtTeardown" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-broom"></i> {{localize "DXMT.Setup.Teardown"}}</button>
+  {{else}}
+  <button type="button" data-action="dxmtBuild" {{#if busy}}disabled{{/if}} {{#if run}}disabled{{/if}} {{#if problems.length}}disabled{{/if}}><i class="fa-solid fa-hammer"></i> {{localize "DXMT.Setup.Build"}}</button>
+  {{/if}}
+</footer>
+</div>

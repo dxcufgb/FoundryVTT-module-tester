@@ -18,6 +18,12 @@
   </header>
 
   {{#if error}}<p class="dxmt-error">{{error}}</p>{{/if}}
+  {{#if run}}
+  <div class="dxmt-banner">
+    <p><i class="fa-solid fa-flask-vial"></i> {{localize "DXMT.Setup.Banner" name=run.testName}}</p>
+    <button type="button" data-action="dxmtTeardown"><i class="fa-solid fa-broom"></i> {{localize "DXMT.Setup.Teardown"}}</button>
+  </div>
+  {{/if}}
 
   <ol class="dxmt-tree">
     {{#each rows}}
@@ -35,7 +41,7 @@
           <a data-action="dxmtDelete" data-tooltip="DXMT.Suite.Delete"><i class="fa-solid fa-trash"></i></a>
         </span>
       {{else}}
-        <span class="dxmt-name"><i class="fa-solid fa-vial"></i> {{name}} <span class="dxmt-count">{{localize "DXMT.Suite.Steps" count=steps}}</span></span>
+        <a class="dxmt-name" data-action="dxmtOpenTest" data-tooltip="DXMT.Suite.OpenTest"><i class="fa-solid fa-vial"></i> {{name}} <span class="dxmt-count">{{localize "DXMT.Suite.Steps" count=steps}}</span></a>
         <span class="dxmt-row-tools">
           <a data-action="dxmtRename" data-tooltip="DXMT.Suite.Rename"><i class="fa-solid fa-pen"></i></a>
           <a data-action="dxmtDelete" data-tooltip="DXMT.Suite.Delete"><i class="fa-solid fa-trash"></i></a>

@@ -4,6 +4,12 @@ import {
   emptySuite, serializeSuite, isStale, suiteDir, buildTree, newTest, addFolder, addTest, rename, move, remove,
   folderAndBelow, exportFolder, importFolder
 } from "../scripts/suite.js";
+import {
+  slug, uniqueAlias, numberedAlias, parseValue, formatValue, setPath, cleanDocData, fixtureCreateData, itemCreateData,
+  slotChanges, newFixture, setupProblems, replaceTest, DND5E_QUICK, quickFieldsFor, quickPaths, quickValue, setQuickValue,
+  applyQuickDefaults, stripQuickDefaults
+} from "../scripts/fixture-rules.js";
+import { flattenPaths, completePath, valueHint } from "../scripts/paths.js";
 
 assert.equal(suiteDir("dxcufgbs-quest-log"), "modules/dxcufgbs-quest-log/tests");
 assert.deepEqual(emptySuite("m"), { schema: 1, module: "m", revision: 0, folders: [], tests: [] });
@@ -78,3 +84,117 @@ assert.throws(() => importFolder(s, { kind: "other" }, null, makeId));
 assert.equal(exportFolder(s).tests.length, 3);                   // null = whole suite
 
 console.log("suite rules: all checks passed");
+
+// ---- Fixture rules
+assert.equal(slug("Fire Bolt!"), "fire-bolt");
+assert.equal(slug("   "), "x");
+assert.equal(uniqueAlias("shield", ["shield", "shield2"]), "shield3");
+assert.equal(uniqueAlias("shield", []), "shield");
+assert.equal(numberedAlias("pc", ["pc1", "npc1"]), "pc2");
+
+// Typed values round-trip through the input text.
+for (const [text, value] of [["16", 16], ["true", true], ["", null], ["hello", "hello"], ['"16"', "16"], ["[1,2]", [1, 2]]]) {
+  assert.deepEqual(parseValue(text), value, text);
+}
+for (const value of [16, true, "hello", "16", "true", [1, 2], { a: 1 }]) assert.deepEqual(parseValue(formatValue(value)), value);
+assert.equal(formatValue(null), "");
+
+assert.deepEqual(setPath({}, "system.abilities.dex.value", 16), { system: { abilities: { dex: { value: 16 } } } });
+
+// A copy loses ids and world bookkeeping; embedded docs keep their _id but lose _stats.
+const src = { _id: "a", name: "Hero", folder: "f", sort: 5, ownership: { u: 3 }, _stats: { x: 1 },
+  items: [{ _id: "i1", name: "Sword", _stats: { y: 1 } }], flags: { mod: { k: 1 } } };
+const clean = cleanDocData(src);
+assert.deepEqual(clean, { name: "Hero", items: [{ _id: "i1", name: "Sword" }], flags: { mod: { k: 1 } } });
+assert.equal(src._id, "a");                                      // the source is untouched
+
+const fx = newFixture("character", ["pc1"]);
+assert.equal(fx.alias, "pc2");
+assert.equal(newFixture("npc", []).alias, "npc1");
+assert.deepEqual(fixtureCreateData({ ...fx, overrides: [{ path: "system.attributes.hp.value", value: 7 }] }, null),
+  { type: "character", name: "pc2", system: { attributes: { hp: { value: 7 } } } });
+assert.equal(fixtureCreateData({ ...fx, name: "Bob" }, src).name, "Bob");
+assert.equal(fixtureCreateData(fx, src).name, "Hero");
+assert.deepEqual(itemCreateData({ overrides: [{ path: "system.levels", value: 5 }] }, { _id: "c", name: "Wizard", system: { levels: 1 } }),
+  { name: "Wizard", system: { levels: 5 } });
+
+assert.deepEqual(slotChanges({ spell1: { value: 2, max: 4 }, spell3: { value: 0, max: null }, pact: { value: null, max: 2 }, bogus: { value: 1 } }), {
+  "system.spells.spell1.value": 2, "system.spells.spell1.override": 4,
+  "system.spells.spell3.value": 0, "system.spells.pact.override": 2
+});
+
+assert.deepEqual(setupProblems({ fixtures: [fx, { ...fx, items: [{ alias: "a" }, { alias: "a" }] }, { alias: "Bad Alias", items: [] }] }), [
+  'The alias "pc2" is used twice.', 'The item alias "pc2.a" is used twice.', '"Bad Alias" isn\'t a valid alias (a-z, 0-9, - and _).'
+]);
+assert.deepEqual(setupProblems({ fixtures: [fx] }), []);
+
+const withT = replaceTest(s, { ...s.tests[0], name: "Changed" });
+assert.equal(withT.tests[0].name, "Changed");
+assert.equal(withT.tests.length, s.tests.length);
+assert.equal(replaceTest(s, { id: "new", name: "N" }).tests.length, s.tests.length + 1);
+assert.notEqual(s.tests[0].name, "Changed");
+
+// Quick boxes are overrides: AC brings its "flat" calculation along, speeds are stored as text, clearing removes both.
+const acDef = DND5E_QUICK.find(d => d.key === "ac");
+const walkDef = DND5E_QUICK.find(d => d.key === "walk");
+const q = { overrides: [{ path: "flags.x", value: 1 }] };
+setQuickValue(q, acDef, "17");
+setQuickValue(q, walkDef, 25);
+assert.deepEqual(q.overrides, [{ path: "flags.x", value: 1 }, { path: "system.attributes.ac.flat", value: 17 },
+  { path: "system.attributes.ac.calc", value: "flat" }, { path: "system.attributes.movement.walk", value: "25" }]);
+assert.equal(quickValue(q, acDef), 17);
+setQuickValue(q, acDef, 18);                                     // replaced, not added twice
+assert.equal(q.overrides.filter(o => o.path.startsWith("system.attributes.ac")).length, 2);
+setQuickValue(q, acDef, null);
+assert.deepEqual(q.overrides.map(o => o.path), ["flags.x", "system.attributes.movement.walk"]);
+assert.equal(quickValue(q, acDef), null);
+assert.ok(quickFieldsFor("npc").some(d => d.key === "cr"));
+assert.ok(!quickFieldsFor("character").some(d => d.key === "cr"));
+assert.ok(quickPaths().has("system.attributes.ac.calc"));
+
+// Defaults for a new blank actor; CR (NPC only) stays blank.
+const dpc = applyQuickDefaults(newFixture("character", []));
+assert.equal(quickValue(dpc, DND5E_QUICK.find(d => d.key === "hp")), 10);
+assert.equal(quickValue(dpc, acDef), 12);
+assert.equal(quickValue(dpc, walkDef), "30");
+assert.equal(quickValue(dpc, DND5E_QUICK.find(d => d.key === "cha")), 10);
+assert.ok(dpc.overrides.some(o => o.path === "system.attributes.ac.calc" && o.value === "flat"));
+const dnpc = applyQuickDefaults(newFixture("npc", []));
+assert.equal(quickValue(dnpc, DND5E_QUICK.find(d => d.key === "cr")), null);
+assert.equal(dnpc.overrides.length, dpc.overrides.length);                       // same boxes, CR not set
+// Dropping an actor on it later clears untouched defaults but keeps what was changed (and free-form overrides).
+setQuickValue(dpc, DND5E_QUICK.find(d => d.key === "hp"), 25);
+dpc.overrides.push({ path: "flags.x", value: 1 });
+stripQuickDefaults(dpc);
+assert.deepEqual(dpc.overrides, [{ path: "system.attributes.hp.value", value: 25 }, { path: "flags.x", value: 1 }]);
+
+console.log("fixture rules: all checks passed");
+
+// ---- Path completion
+const shape = { name: "Hero", system: { abilities: { dex: { value: 14 }, str: { value: 10 } }, attributes: { hp: { value: 7, max: 7 } } },
+  flags: { "my-mod": { mark: true } }, items: [1, 2] };
+const entries = flattenPaths(shape);
+assert.ok(entries.some(e => e.path === "system.abilities.dex.value" && e.value === 14 && e.leaf));
+assert.ok(entries.some(e => e.path === "system.abilities" && !e.leaf));
+assert.ok(entries.some(e => e.path === "items" && e.leaf));                       // arrays are leaves
+assert.ok(!entries.some(e => e.path.startsWith("items.")));
+const paths = typed => completePath(entries, typed).map(e => e.path);
+assert.deepEqual(paths(""), ["flags", "items", "name", "system"]);               // first segment
+assert.deepEqual(paths("sys"), ["system"]);
+assert.deepEqual(paths("system"), ["system.abilities", "system.attributes"]);    // a dot at the cursor is stepped over
+assert.deepEqual(paths("system."), ["system.abilities", "system.attributes"]);
+assert.deepEqual(paths("system.ab"), ["system.abilities"]);
+assert.deepEqual(paths("system.abilities."), ["system.abilities.dex", "system.abilities.str"]);
+assert.deepEqual(paths("SYSTEM.ABILITIES.D"), ["system.abilities.dex"]);        // case-insensitive
+assert.deepEqual(paths("system.abilities.dex.value"), []);                      // complete: nothing further
+assert.deepEqual(paths("hp.m"), ["system.attributes.hp.max"]);                   // no prefix match: substring, whole path
+assert.deepEqual(paths("flags.my"), ["flags.my-mod"]);
+assert.equal(completePath(entries, "", 2).length, 2);
+assert.equal(valueHint({ leaf: true, value: 14 }), "14");
+assert.equal(valueHint({ leaf: true, value: "x" }), '"x"');
+assert.equal(valueHint({ leaf: false }), "{…}");
+assert.equal(valueHint({ leaf: true, value: [1, 2, 3] }), "[3]");
+assert.equal(valueHint({ leaf: true, value: undefined }), "–");
+assert.equal(valueHint({ leaf: true, value: null }), "null");
+
+console.log("path completion: all checks passed");

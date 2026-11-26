@@ -5,6 +5,8 @@
 import { MODULE_ID, t, escapeHTML } from "../util.js";
 import { buildTree, addFolder, addTest, rename, move, remove, exportFolder, importFolder, serializeSuite } from "../suite.js";
 import { loadSuite, saveSuite } from "../store.js";
+import { currentRun, teardown } from "../fixtures.js";
+import { TestEditor } from "./test-editor.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const DRAG_TYPE = "dxmt-node";
@@ -44,7 +46,9 @@ export class SuiteApp extends HandlebarsApplicationMixin(ApplicationV2) {
       dxmtToggle: SuiteApp.#onToggle,
       dxmtExport: SuiteApp.#onExport,
       dxmtImport: SuiteApp.#onImport,
-      dxmtReload: SuiteApp.#onReload
+      dxmtReload: SuiteApp.#onReload,
+      dxmtOpenTest: SuiteApp.#onOpenTest,
+      dxmtTeardown: SuiteApp.#onTeardown
     }
   };
 
@@ -86,8 +90,29 @@ export class SuiteApp extends HandlebarsApplicationMixin(ApplicationV2) {
       error: this.error,
       rows: toRows(tree, this.collapsed),
       file: this.moduleId ? `modules/${this.moduleId}/tests/dxmt-suite.json` : "",
-      revision: this.suite?.revision ?? 0
+      revision: this.suite?.revision ?? 0,
+      run: currentRun()
     };
+  }
+
+  // Follow setups being built or torn down, and tests saved from an editor. Registered per opening, since a closed
+  // window gets a fresh first render when it is opened again.
+  async _onFirstRender(context, options) {
+    await super._onFirstRender(context, options);
+    this.hooks = [
+      ["dxmtRunChanged", Hooks.on("dxmtRunChanged", () => this.render())],
+      ["dxmtSuiteChanged", Hooks.on("dxmtSuiteChanged", async id => {
+        if (id !== this.moduleId) return;
+        await this.#load();
+        this.render();
+      })]
+    ];
+  }
+
+  _onClose(options) {
+    super._onClose(options);
+    for (const [name, id] of this.hooks ?? []) Hooks.off(name, id);
+    this.hooks = [];
   }
 
   async _onRender(context, options) {
@@ -244,5 +269,13 @@ export class SuiteApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onReload() {
     await this.#load();
     this.render();
+  }
+
+  static #onOpenTest(event, target) {
+    TestEditor.open(this.moduleId, target.closest(".dxmt-row").dataset.id);
+  }
+
+  static async #onTeardown() {
+    await teardown();
   }
 }

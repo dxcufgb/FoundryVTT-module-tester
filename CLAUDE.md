@@ -24,10 +24,25 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
   (`buildTree`, `addFolder`, `addTest`, `rename`, `move`, `remove`, `exportFolder`, `importFolder`). Every tree edit
   returns a new suite. No Foundry globals.
 - `scripts/store.js` – reads the suite file with `fetch` (no-store) and writes it with `FilePicker.upload("data", …)`.
+- `scripts/fixture-rules.js` – pure setup rules: the fixture shape (header comment), aliases, `parseValue` /
+  `formatValue`, `cleanDocData`, `fixtureCreateData`, `itemCreateData`, `slotChanges`, `setupProblems`, `replaceTest`.
+  `DND5E_QUICK` lists the editor's common-value boxes; each box is only an override on its `path` (plus `with`),
+  and those overrides are hidden from the free-form list. Speeds are formula fields, so they're stored as text.
+  `DND5E_DEFAULTS` fills the boxes of a blank actor made with Add PC / Add NPC (`applyQuickDefaults`); dropping an
+  actor onto a fixture runs `stripQuickDefaults`, which clears only boxes still holding their default.
+- `scripts/paths.js` – pure path completion (`flattenPaths`, `completePath`, `valueHint`), for every path field
+  (overrides now, expectations in M4). The editor feeds it the data plus a skeleton of the system schema (fields
+  without a default, like dnd5e speeds, are missing from `toObject()`) and `flags.<id>` for active modules, and
+  fills one shared `<datalist>` per window on every keystroke.
+- `scripts/fixtures.js` – `buildSetup` / `teardown` / `currentRun`. The world setting `run` lists every created
+  document's uuid, written as each one is made; teardown deletes newest first and views `previousScene` again.
+- `scripts/apps/test-editor.js` – the test editor (one window per test id). Edits a working copy; Save writes it into
+  the freshest suite (refused if that test changed on disk since it was opened); Build uses the working copy.
 - `scripts/util.js` – `MODULE_ID`, `t()`, `escapeHTML`, `isResponsibleGM`.
 - `scripts/apps/suite-app.js` – the suite window: module picker, the tree as flat rows indented by `--depth`,
   native HTML drag and drop, every change saved at once via `#change` (on a refused save it reloads the file).
-- `templates/suite.hbs`, `styles/module-tester.css`.
+- `templates/suite.hbs`, `templates/editor.hbs`, `styles/module-tester.css`.
+- Custom hooks: `dxmtRunChanged(run|null)` after a build or teardown; `dxmtSuiteChanged(moduleId)` after an editor save.
 - `tests/run-node.mjs` – asserts the pure rules in Node.
 - `lang/en.json` – keys under `DXMT`.
 
@@ -35,6 +50,8 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
 - ApplicationV2 runs `_prepareContext` *before* `_preFirstRender`, so the suite window's first load runs at the top
   of `_prepareContext` behind `#started`.
 - Action names are prefixed `dxmt…`: ApplicationV2 handles `tab`, `close`, `minimize` and similar names itself.
+- The window's root element survives re-renders (only the part is replaced): listeners on `this.element` go in
+  `_onFirstRender`, never `_onRender`, or they pile up. A part template renders exactly one root element.
 - An edit to `module.json` (such as `styles`) only takes effect after a Foundry server restart, not a page reload.
 
 ## Invariants
@@ -43,5 +60,10 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
 - The file is written by `serializeSuite` only: sorted keys, two-space indent, trailing newline.
 - Every save re-reads the file and refuses when its `revision` moved (`isStale`); a save writes revision + 1.
 - Run results never go into the suite file, so running tests doesn't dirty the tested module's repo.
-- Tests name documents by fixture alias (`pc1`, `npc1`), never by document id.
+- Tests name documents by fixture alias (`pc1`, `npc1`, `pc1.shield`, `pc1.token`), never by document id.
+- Compendium sources are referenced by uuid and read on every run; world sources are copied (through `cleanDocData`)
+  into the test, so a test never depends on world documents.
+- One setup in the world at a time. Every document a build makes goes into `run.created` the moment it exists.
+- dnd5e spell slots: value goes to `system.spells.<key>.value`, maximum to `.override`; applied after items, since
+  class items change the computed maximum. A character's level comes from class items (`system.levels`).
 - The suite file shape and the `api` names never change once released (bump `schema` and migrate instead).

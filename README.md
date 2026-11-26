@@ -12,7 +12,7 @@ Test your Foundry modules by playing them. Record a test in a live world, set th
 
 **Foundry VTT:** v13 · **System:** any (dnd5e adds activities, spell slots and rolls)
 
-> Early development: the suite window and its folder tree work. Test setup, recording and running follow.
+> Early development: the suite window, its folder tree and test setups work. Recording and running follow.
 
 ## Installation
 
@@ -27,11 +27,19 @@ https://github.com/dxcufgb/FoundryVTT-module-tester/releases/latest/download/mod
 - **The suite window:** GMs open it with the **Module Tester** button (vial icon) in the sidebar's tab bar, just above the expand/collapse arrow. Pick the module you're testing at the top. The window remembers it per browser.
 - **A folder tree:** add folders and tests anywhere, rename them, and drag rows to move them (onto a folder, next to a test, or onto empty space for the top level). Deleting a folder deletes everything inside it, after you confirm. Folders fold open and closed.
 - **Export and import:** export one folder, or every test, as a JSON file, and import it into any folder of any module's suite. Imported tests get new ids, so importing the same file twice gives two copies.
+- **Test setups:** click a test to open it, and define the actors it starts with: a blank PC or NPC, or one dragged in from a compendium (read again on every run) or the sidebar (copied into the test). Each actor gets an alias (`pc1`, `npc1`) that steps will use instead of document ids. Per actor you can add:
+  - **common values** (dnd5e): boxes for HP, max HP, temp HP, AC (sets a flat AC), exhaustion, CR (NPCs), walk/fly/swim/climb/burrow speed and the six ability scores. Blank leaves the actor's own value. A new blank PC or NPC (**Add PC** / **Add NPC**) starts with HP 10/10, temp HP 0, AC 12, exhaustion 0, walk 30 and other speeds 0, and every ability 10. Dropping an actor onto it clears the defaults you haven't changed, so the dropped actor keeps its own stats. Actors dragged in start with no defaults.
+  - **overrides:** a data path and a value, such as `system.abilities.dex.value` = `16`. Path fields complete as you type, like an IDE: each suggestion is the next segment (`sys` → `system.`, `system.ab` → `system.abilities.`), shown with its current value. Suggestions cover the actor's or item's data, every field of the system's schema, and a `flags.<module-id>.` entry for every active module. When nothing starts with what you typed, paths containing it are offered (`hp.te` → `system.attributes.hp.temp`). Picking a path shows its current value in the value field.
+  - **items:** dragged onto the actor, each with its own alias and overrides; drop a class and override `system.levels` = `5` for a level 5 character
+  - **spell slots** (dnd5e): available and maximum per level, including pact slots
+  - **conditions**
+  - **a token position** on a throwaway test scene
+- **Build and tear down:** **Build setup** creates the actors in a "Module Tester (run)" folder, with their items, slots and conditions, and places tokens on a test scene. **Tear down** deletes everything the build made and goes back to the scene you were on. Every document is recorded as it's created, so a build that fails halfway cleans up after itself, and the suite window offers teardown even after a reload. One setup can be in the world at a time.
 - **A suite per module:** a module's tests live in `modules/<module-id>/tests/dxmt-suite.json`, saved on every change. The file is written with sorted keys, so a git diff only shows real changes. If the file changed since the window loaded it (another GM, or a `git pull`), the save is refused and the newest version is loaded instead.
 
 ## Settings
 
-None in the settings menu. The last picked module is kept per browser (`dxcufgbs-module-tester.targetModule`).
+None in the settings menu. The last picked module is kept per browser (`dxcufgbs-module-tester.targetModule`), and the setup that's in the world now is kept in a hidden world setting (`dxcufgbs-module-tester.run`).
 
 ## API / integration
 
@@ -40,9 +48,13 @@ const api = game.modules.get("dxcufgbs-module-tester").api;
 api.open();                                                // the suite window (GM only)
 const suite = await api.loadSuite("dxcufgbs-quest-log");   // {schema, module, revision, folders, tests}
 await api.saveSuite("dxcufgbs-quest-log", suite);          // GM only; returns the saved copy (revision + 1)
+api.openTest("dxcufgbs-quest-log", testId);                // a test in the editor (GM only)
+const aliases = await api.buildSetup(test, "dxcufgbs-quest-log"); // {pc1: uuid, "pc1.shield": uuid, "pc1.token": uuid}
+api.currentRun();                                          // the setup in the world now, or null
+await api.teardown();                                      // delete everything it made
 ```
 
-Suite file shape: `folders` are `{id, name, parent}` and `tests` are `{id, name, folder, setup, steps, expect}`. A `parent` or `folder` of `null` means the top level. A folder export is `{kind: "dxmt-folder", schema, folders, tests}`.
+Suite file shape: `folders` are `{id, name, parent}` and `tests` are `{id, name, folder, setup, steps, expect}`. A `parent` or `folder` of `null` means the top level. A folder export is `{kind: "dxmt-folder", schema, folders, tests}`. A test's `setup.fixtures` holds one entry per actor: `{alias, type, name, source, overrides, items, spellSlots, effects, token}`. `source` is `{kind: "blank"}`, `{kind: "uuid", uuid, label}` or `{kind: "data", data, label}`.
 
 ## Compatibility
 
