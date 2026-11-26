@@ -87,6 +87,9 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
 - Custom hooks: `dxmtRunChanged(run|null)` after a build or teardown; `dxmtSuiteChanged(moduleId)` after a save;
   `dxmtRecordingChanged(recording|null)` on every recorded step, pause/resume and start/stop.
 - `tests/run-node.mjs` – asserts the pure rules in Node.
+- `tests/dxmt-suite.json` – this module's own test suite, made with the module itself ("M2 acceptance": a Goblin
+  attacks, the PC casts Shield; replay it to check recording and running still work). Edit it through the suite
+  window, not by hand.
 - `lang/en.json` – keys under `DXMT`.
 
 ## v13 notes

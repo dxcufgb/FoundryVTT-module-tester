@@ -1,0 +1,468 @@
+{
+  "folders": [
+    {
+      "id": "bCavzmHsALxuOGGt",
+      "name": "Basic tests",
+      "parent": null
+    },
+    {
+      "id": "SxWsaPFRsjO3olvO",
+      "name": "internal test folder",
+      "parent": null
+    }
+  ],
+  "module": "dxcufgbs-module-tester",
+  "revision": 14,
+  "schema": 1,
+  "tests": [
+    {
+      "expect": {},
+      "folder": "bCavzmHsALxuOGGt",
+      "id": "KCBhZuOlIgEwZrkC",
+      "name": "Create Folder",
+      "setup": {
+        "fixtures": []
+      },
+      "steps": []
+    },
+    {
+      "expect": {
+        "4QdL47IG": [
+          {
+            "op": "gte",
+            "path": "step.rolls.0.total",
+            "value": 20
+          }
+        ],
+        "lawJ05XJ": [
+          {
+            "op": "eq",
+            "path": "pc1.system.spells.spell1.value",
+            "value": 1
+          },
+          {
+            "op": "eq",
+            "path": "pc1.system.attributes.ac.value",
+            "value": 12
+          },
+          {
+            "op": "contains",
+            "path": "pc1.effects",
+            "value": "Shield"
+          },
+          {
+            "op": "eq",
+            "path": "pc1.system.attributes.ac.bonus",
+            "value": 5
+          }
+        ]
+      },
+      "folder": "bCavzmHsALxuOGGt",
+      "id": "m2accept000000aa",
+      "name": "M2 acceptance",
+      "setup": {
+        "fixtures": [
+          {
+            "alias": "pc1",
+            "effects": [],
+            "items": [
+              {
+                "alias": "wizard",
+                "overrides": [
+                  {
+                    "path": "system.levels",
+                    "value": 5
+                  }
+                ],
+                "source": {
+                  "kind": "uuid",
+                  "label": "Wizard (Classes (SRD))",
+                  "uuid": "Compendium.dnd5e.classes.Item.wZK2Q0rXB0AQo8h3"
+                }
+              },
+              {
+                "alias": "shield",
+                "overrides": [],
+                "source": {
+                  "kind": "uuid",
+                  "label": "Shield (Spells (SRD))",
+                  "uuid": "Compendium.dnd5e.spells.Item.z1mx84ONwkXKUZd7"
+                }
+              }
+            ],
+            "name": "Test Wizard",
+            "overrides": [
+              {
+                "path": "system.attributes.hp.value",
+                "value": 50
+              },
+              {
+                "path": "system.attributes.hp.max",
+                "value": 50
+              },
+              {
+                "path": "system.attributes.hp.temp",
+                "value": 0
+              },
+              {
+                "path": "system.attributes.ac.flat",
+                "value": 12
+              },
+              {
+                "path": "system.attributes.ac.calc",
+                "value": "flat"
+              },
+              {
+                "path": "system.attributes.exhaustion",
+                "value": 0
+              },
+              {
+                "path": "system.attributes.movement.walk",
+                "value": "30"
+              },
+              {
+                "path": "system.attributes.movement.fly",
+                "value": "0"
+              },
+              {
+                "path": "system.attributes.movement.swim",
+                "value": "0"
+              },
+              {
+                "path": "system.attributes.movement.climb",
+                "value": "0"
+              },
+              {
+                "path": "system.attributes.movement.burrow",
+                "value": "0"
+              },
+              {
+                "path": "system.abilities.str.value",
+                "value": 10
+              },
+              {
+                "path": "system.abilities.dex.value",
+                "value": 10
+              },
+              {
+                "path": "system.abilities.con.value",
+                "value": 10
+              },
+              {
+                "path": "system.abilities.int.value",
+                "value": 10
+              },
+              {
+                "path": "system.abilities.wis.value",
+                "value": 10
+              },
+              {
+                "path": "system.abilities.cha.value",
+                "value": 10
+              }
+            ],
+            "source": {
+              "kind": "blank"
+            },
+            "spellSlots": {
+              "spell1": {
+                "max": 4,
+                "value": 2
+              }
+            },
+            "token": {
+              "x": 1,
+              "y": 1
+            },
+            "type": "character"
+          },
+          {
+            "alias": "npc1",
+            "effects": [
+              "prone"
+            ],
+            "items": [],
+            "name": "",
+            "overrides": [],
+            "source": {
+              "kind": "uuid",
+              "label": "Goblin (Monsters (SRD))",
+              "uuid": "Compendium.dnd5e.monsters.Actor.TjWQOgI3A4UAl7lC"
+            },
+            "spellSlots": {},
+            "token": {
+              "x": 4,
+              "y": 1
+            },
+            "type": "npc"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "id": "U5F6VSeU",
+          "kind": "action",
+          "op": "target",
+          "targets": [
+            "pc1"
+          ]
+        },
+        {
+          "activity": {
+            "id": "dnd5eactivity000",
+            "name": "Attack",
+            "type": "attack"
+          },
+          "actor": "npc1",
+          "id": "3kvm3645",
+          "item": {
+            "id": "S6UTTLu0bEB32HNG",
+            "name": "Scimitar"
+          },
+          "kind": "action",
+          "op": "useActivity",
+          "targets": [
+            "pc1"
+          ],
+          "usage": {
+            "consume": {
+              "resources": [],
+              "spellSlot": false
+            },
+            "create": {
+              "measuredTemplate": false
+            },
+            "dxcufgbs-combat-suite": {
+              "spend": "attack"
+            },
+            "hasConsumption": false,
+            "scaling": false
+          }
+        },
+        {
+          "flavor": null,
+          "id": "BAac4Mwd",
+          "kind": "observation",
+          "messageType": "usage",
+          "op": "chat",
+          "rollType": null,
+          "speaker": "npc1",
+          "text": "Scimitar Martial Melee The Goblin attacks with its Scimitar. Attack Damage Action Instantaneous reach 5 ft Equipped Proficient"
+        },
+        {
+          "answer": {
+            "button": "normal",
+            "values": {
+              "attackMode": "oneHanded",
+              "roll.0.situational": "",
+              "rollMode": "publicroll"
+            }
+          },
+          "app": "AttackRollConfigurationDialog",
+          "id": "mQMcsf6q",
+          "kind": "observation",
+          "op": "dialog",
+          "title": "Attack Roll"
+        },
+        {
+          "activity": {
+            "id": "dnd5eactivity000",
+            "name": "Attack",
+            "type": "attack"
+          },
+          "actor": "npc1",
+          "id": "4QdL47IG",
+          "item": {
+            "id": "S6UTTLu0bEB32HNG",
+            "name": "Scimitar"
+          },
+          "kind": "action",
+          "op": "roll",
+          "rolls": [
+            {
+              "dice": [
+                {
+                  "faces": 20,
+                  "results": [
+                    19
+                  ]
+                }
+              ],
+              "formula": "1d20 + 2 + 2",
+              "total": 23
+            }
+          ],
+          "type": "attack"
+        },
+        {
+          "answer": {
+            "button": "critical",
+            "values": {
+              "roll.0.situational": "",
+              "rollMode": "publicroll"
+            }
+          },
+          "app": "DamageRollConfigurationDialog",
+          "id": "UcX4iawT",
+          "kind": "observation",
+          "op": "dialog",
+          "title": "Damage Roll"
+        },
+        {
+          "activity": {
+            "id": "dnd5eactivity000",
+            "name": "Attack",
+            "type": "attack"
+          },
+          "actor": "npc1",
+          "changes": {
+            "pc1.effects": {
+              "from": [],
+              "to": [
+                "Prone",
+                "Unconscious"
+              ]
+            },
+            "pc1.statuses": {
+              "from": [],
+              "to": [
+                "incapacitated",
+                "prone",
+                "unconscious"
+              ]
+            },
+            "pc1.system.attributes.init.roll.mode": {
+              "from": 0,
+              "to": -1
+            },
+            "pc1.system.attributes.init.roll.modeCounts.advantages.count": {
+              "from": null,
+              "to": 0
+            },
+            "pc1.system.attributes.init.roll.modeCounts.advantages.suppressed": {
+              "from": null,
+              "to": false
+            },
+            "pc1.system.attributes.init.roll.modeCounts.disadvantages.count": {
+              "from": null,
+              "to": 1
+            },
+            "pc1.system.attributes.init.roll.modeCounts.disadvantages.suppressed": {
+              "from": null,
+              "to": false
+            },
+            "pc1.system.attributes.init.score": {
+              "from": 10,
+              "to": 5
+            }
+          },
+          "id": "QOVYFVpM",
+          "item": {
+            "id": "S6UTTLu0bEB32HNG",
+            "name": "Scimitar"
+          },
+          "kind": "action",
+          "op": "roll",
+          "rolls": [
+            {
+              "dice": [
+                {
+                  "faces": 6,
+                  "results": [
+                    1,
+                    3
+                  ]
+                }
+              ],
+              "formula": "2d6 + 2",
+              "total": 6
+            }
+          ],
+          "type": "damage"
+        },
+        {
+          "activity": {
+            "id": "dnd5eactivity000",
+            "name": "Use",
+            "type": "utility"
+          },
+          "actor": "pc1",
+          "id": "DnTS8B9p",
+          "item": {
+            "alias": "shield"
+          },
+          "kind": "action",
+          "op": "useActivity",
+          "targets": [
+            "pc1"
+          ],
+          "usage": {
+            "consume": {
+              "resources": [],
+              "spellSlot": true
+            },
+            "create": {
+              "measuredTemplate": false
+            },
+            "dxcufgbs-combat-suite": {
+              "spend": "reaction"
+            },
+            "hasConsumption": true,
+            "scaling": 0,
+            "spell": {
+              "slot": "spell1"
+            }
+          }
+        },
+        {
+          "answer": {
+            "button": "use",
+            "values": {
+              "spell.slot": "spell1"
+            }
+          },
+          "app": "ActivityUsageDialog",
+          "id": "Y7bmVU5l",
+          "kind": "observation",
+          "op": "dialog",
+          "title": "Shield"
+        },
+        {
+          "changes": {
+            "pc1.effects": {
+              "from": [
+                "Prone",
+                "Unconscious"
+              ],
+              "to": [
+                "Prone",
+                "Shield",
+                "Unconscious"
+              ]
+            },
+            "pc1.system.attributes.ac.bonus": {
+              "from": 0,
+              "to": 5
+            },
+            "pc1.system.attributes.ac.value": {
+              "from": 10,
+              "to": 15
+            },
+            "pc1.system.spells.spell1.value": {
+              "from": 2,
+              "to": 1
+            }
+          },
+          "flavor": null,
+          "id": "lawJ05XJ",
+          "kind": "observation",
+          "messageType": "usage",
+          "op": "chat",
+          "rollType": null,
+          "speaker": "pc1",
+          "text": "Shield 1st Level • Abjuration An invisible barrier of magical force appears and protects you. Until the start of your next turn, you have a +5 bonus to AC, including against the triggering attack, and"
+        }
+      ]
+    }
+  ]
+}
