@@ -1,7 +1,30 @@
 {
   "DXMT": {
-    "GMOnly": "Only a GM can save test suites.",
-    "StaleSuite": "The test suite file changed since it was opened (another GM, or a git pull). Reopen it and try again.",
-    "SaveFailed": "Saving the test suite failed"
+    "GMOnly": "Only a GM can use the Module Tester.",
+    "StaleSuite": "The test suite file changed since it was opened (another GM, or a git pull), so your change wasn't saved. The newest version is loaded now: make the change again.",
+    "SaveFailed": "Saving the test suite failed",
+    "Control": {
+      "Title": "Module Tester"
+    },
+    "Suite": {
+      "Title": "Module Tester",
+      "Module": "Module",
+      "NewFolder": "New folder",
+      "NewTest": "New test",
+      "Rename": "Rename",
+      "Delete": "Delete",
+      "DeleteFolder": "Delete the folder <strong>{name}</strong> with every folder and test inside it?",
+      "DeleteTest": "Delete the test <strong>{name}</strong>?",
+      "Import": "Import a folder here",
+      "ImportBad": "That file isn't valid JSON.",
+      "Export": "Export this folder",
+      "ExportAll": "Export every test",
+      "Reload": "Reload from the file",
+      "Name": "Name",
+      "Save": "Save",
+      "Steps": "{count} steps",
+      "Empty": "No tests yet. Add a folder or a test with the buttons above, or drag rows to reorganise them.",
+      "NoModules": "No module is active in this world."
+    }
   }
 }

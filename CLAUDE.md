@@ -17,11 +17,25 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
 `%LOCALAPPDATA%\FoundryVTT\Data\modules\dxcufgbs-module-tester`, like the other modules.
 
 ## Layout
-- `scripts/main.js` – sets `api` (`loadSuite`, `saveSuite`) on init; its header documents the API.
-- `scripts/suite.js` – pure rules (`emptySuite`, `serializeSuite`, `isStale`, `suiteDir`); no Foundry globals.
+- `scripts/main.js` – registers the client setting `targetModule`, the sidebar tab-bar button (inserted on
+  `renderSidebar` into `#sidebar-tabs`, before the `<li>` holding `button.collapse`; GM only), and `api`
+  (`open`, `loadSuite`, `saveSuite`); its header documents the API.
+- `scripts/suite.js` – pure rules: the file (`emptySuite`, `serializeSuite`, `isStale`, `suiteDir`) and the tree
+  (`buildTree`, `addFolder`, `addTest`, `rename`, `move`, `remove`, `exportFolder`, `importFolder`). Every tree edit
+  returns a new suite. No Foundry globals.
 - `scripts/store.js` – reads the suite file with `fetch` (no-store) and writes it with `FilePicker.upload("data", …)`.
+- `scripts/util.js` – `MODULE_ID`, `t()`, `escapeHTML`, `isResponsibleGM`.
+- `scripts/apps/suite-app.js` – the suite window: module picker, the tree as flat rows indented by `--depth`,
+  native HTML drag and drop, every change saved at once via `#change` (on a refused save it reloads the file).
+- `templates/suite.hbs`, `styles/module-tester.css`.
 - `tests/run-node.mjs` – asserts the pure rules in Node.
 - `lang/en.json` – keys under `DXMT`.
+
+## v13 notes
+- ApplicationV2 runs `_prepareContext` *before* `_preFirstRender`, so the suite window's first load runs at the top
+  of `_prepareContext` behind `#started`.
+- Action names are prefixed `dxmt…`: ApplicationV2 handles `tab`, `close`, `minimize` and similar names itself.
+- An edit to `module.json` (such as `styles`) only takes effect after a Foundry server restart, not a page reload.
 
 ## Invariants
 - A tested module's suite is one file, `modules/<id>/tests/dxmt-suite.json`. Clients can upload but not delete or

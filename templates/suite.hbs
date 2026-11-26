@@ -1,0 +1,51 @@
+<section class="dxmt-suite-body">
+  <header class="dxmt-head">
+    <label class="dxmt-module">
+      <span>{{localize "DXMT.Suite.Module"}}</span>
+      <select name="module">
+        {{#each modules}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{title}}</option>{{/each}}
+      </select>
+    </label>
+    {{#if hasModule}}
+    <div class="dxmt-tools">
+      <button type="button" data-action="dxmtNewFolder" data-tooltip="DXMT.Suite.NewFolder"><i class="fa-solid fa-folder-plus"></i></button>
+      <button type="button" data-action="dxmtNewTest" data-tooltip="DXMT.Suite.NewTest"><i class="fa-solid fa-file-circle-plus"></i></button>
+      <button type="button" data-action="dxmtImport" data-tooltip="DXMT.Suite.Import"><i class="fa-solid fa-file-import"></i></button>
+      <button type="button" data-action="dxmtExport" data-tooltip="DXMT.Suite.ExportAll"><i class="fa-solid fa-file-export"></i></button>
+      <button type="button" data-action="dxmtReload" data-tooltip="DXMT.Suite.Reload"><i class="fa-solid fa-rotate"></i></button>
+    </div>
+    {{/if}}
+  </header>
+
+  {{#if error}}<p class="dxmt-error">{{error}}</p>{{/if}}
+
+  <ol class="dxmt-tree">
+    {{#each rows}}
+    <li class="dxmt-row dxmt-{{kind}}" draggable="true" data-kind="{{kind}}" data-id="{{id}}" {{#if folder}}data-folder="{{folder}}"{{/if}} style="--depth: {{depth}}">
+      {{#if (eq kind "folder")}}
+        <a class="dxmt-name" data-action="dxmtToggle">
+          <i class="fa-solid {{#if open}}fa-folder-open{{else}}fa-folder{{/if}}"></i> {{name}} <span class="dxmt-count">{{count}}</span>
+        </a>
+        <span class="dxmt-row-tools">
+          <a data-action="dxmtNewTest" data-id="{{id}}" data-tooltip="DXMT.Suite.NewTest"><i class="fa-solid fa-file-circle-plus"></i></a>
+          <a data-action="dxmtNewFolder" data-id="{{id}}" data-tooltip="DXMT.Suite.NewFolder"><i class="fa-solid fa-folder-plus"></i></a>
+          <a data-action="dxmtImport" data-tooltip="DXMT.Suite.Import"><i class="fa-solid fa-file-import"></i></a>
+          <a data-action="dxmtExport" data-tooltip="DXMT.Suite.Export"><i class="fa-solid fa-file-export"></i></a>
+          <a data-action="dxmtRename" data-tooltip="DXMT.Suite.Rename"><i class="fa-solid fa-pen"></i></a>
+          <a data-action="dxmtDelete" data-tooltip="DXMT.Suite.Delete"><i class="fa-solid fa-trash"></i></a>
+        </span>
+      {{else}}
+        <span class="dxmt-name"><i class="fa-solid fa-vial"></i> {{name}} <span class="dxmt-count">{{localize "DXMT.Suite.Steps" count=steps}}</span></span>
+        <span class="dxmt-row-tools">
+          <a data-action="dxmtRename" data-tooltip="DXMT.Suite.Rename"><i class="fa-solid fa-pen"></i></a>
+          <a data-action="dxmtDelete" data-tooltip="DXMT.Suite.Delete"><i class="fa-solid fa-trash"></i></a>
+        </span>
+      {{/if}}
+    </li>
+    {{else}}
+    <li class="dxmt-empty">{{#if hasModule}}{{localize "DXMT.Suite.Empty"}}{{else}}{{localize "DXMT.Suite.NoModules"}}{{/if}}</li>
+    {{/each}}
+  </ol>
+
+  {{#if hasModule}}<footer class="dxmt-foot">{{file}} · r{{revision}}</footer>{{/if}}
+</section>

@@ -1,0 +1,248 @@
+/**
+ * The suite window (GM only): pick the module under test, then organise its tests in a folder tree.
+ * Every change is saved straight to modules/<id>/tests/dxmt-suite.json.
+ */
+import { MODULE_ID, t, escapeHTML } from "../util.js";
+import { buildTree, addFolder, addTest, rename, move, remove, exportFolder, importFolder, serializeSuite } from "../suite.js";
+import { loadSuite, saveSuite } from "../store.js";
+
+const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
+const DRAG_TYPE = "dxmt-node";
+
+/** Active modules that can be tested, sorted by title. */
+function testableModules() {
+  return game.modules.filter(m => m.active).sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** The tree as flat rows for the template: folders first, then tests, indented by depth; collapsed folders hide their content. */
+function toRows(node, collapsed, depth = 0, out = []) {
+  for (const f of node.folders) {
+    const open = !collapsed.has(f.id);
+    const count = countTests(f);
+    out.push({ kind: "folder", id: f.id, name: f.name, depth, open, count });
+    if (open) toRows(f, collapsed, depth + 1, out);
+  }
+  for (const test of node.tests) {
+    out.push({ kind: "test", id: test.id, name: test.name, depth, folder: test.folder, steps: test.steps?.length ?? 0 });
+  }
+  return out;
+}
+const countTests = f => f.tests.length + f.folders.reduce((n, sub) => n + countTests(sub), 0);
+
+export class SuiteApp extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    id: "dxmt-suite",
+    classes: ["dxmt-suite"],
+    tag: "div",
+    window: { title: "DXMT.Suite.Title", icon: "fa-solid fa-vial-circle-check", resizable: true },
+    position: { width: 480, height: 600 },
+    actions: {
+      dxmtNewFolder: SuiteApp.#onNewFolder,
+      dxmtNewTest: SuiteApp.#onNewTest,
+      dxmtRename: SuiteApp.#onRename,
+      dxmtDelete: SuiteApp.#onDelete,
+      dxmtToggle: SuiteApp.#onToggle,
+      dxmtExport: SuiteApp.#onExport,
+      dxmtImport: SuiteApp.#onImport,
+      dxmtReload: SuiteApp.#onReload
+    }
+  };
+
+  static PARTS = {
+    main: { template: `modules/${MODULE_ID}/templates/suite.hbs`, scrollable: [".dxmt-tree"] }
+  };
+
+  /** @type {SuiteApp|null} */
+  static #instance = null;
+
+  static open() {
+    if (!game.user.isGM) return ui.notifications.warn(t("GMOnly"));
+    this.#instance ??= new SuiteApp();
+    this.#instance.render({ force: true });
+    return this.#instance;
+  }
+
+  moduleId = null;
+  suite = null;
+  error = null;
+  collapsed = new Set();
+
+  #started = false;
+
+  async _prepareContext(options) {
+    // First render: pick the last-used module and load its suite. (ApplicationV2 prepares the context before
+    // _preFirstRender, so this can't live there.)
+    if (!this.#started) {
+      this.#started = true;
+      const saved = game.settings.get(MODULE_ID, "targetModule");
+      const list = testableModules();
+      this.moduleId = list.some(m => m.id === saved) ? saved : list[0]?.id ?? null;
+      await this.#load();
+    }
+    const tree = this.suite ? buildTree(this.suite) : { folders: [], tests: [] };
+    return {
+      modules: testableModules().map(m => ({ id: m.id, title: m.title, selected: m.id === this.moduleId })),
+      hasModule: !!this.moduleId,
+      error: this.error,
+      rows: toRows(tree, this.collapsed),
+      file: this.moduleId ? `modules/${this.moduleId}/tests/dxmt-suite.json` : "",
+      revision: this.suite?.revision ?? 0
+    };
+  }
+
+  async _onRender(context, options) {
+    await super._onRender(context, options);
+    const html = this.element;
+    html.querySelector("select[name=module]")?.addEventListener("change", async ev => {
+      this.moduleId = ev.target.value;
+      await game.settings.set(MODULE_ID, "targetModule", this.moduleId);
+      this.collapsed.clear();
+      await this.#load();
+      this.render();
+    });
+
+    // Drag a row onto a folder (or onto the tree's empty space for the root) to move it there.
+    for (const row of html.querySelectorAll(".dxmt-row[draggable]")) {
+      row.addEventListener("dragstart", ev => {
+        ev.dataTransfer.setData("text/plain", JSON.stringify({ type: DRAG_TYPE, kind: row.dataset.kind, id: row.dataset.id }));
+        ev.dataTransfer.effectAllowed = "move";
+      });
+    }
+    const zones = [...html.querySelectorAll(".dxmt-row"), html.querySelector(".dxmt-tree")].filter(Boolean);
+    for (const zone of zones) {
+      zone.addEventListener("dragover", ev => { ev.preventDefault(); ev.stopPropagation(); zone.classList.add("dxmt-drop"); });
+      zone.addEventListener("dragleave", () => zone.classList.remove("dxmt-drop"));
+      zone.addEventListener("drop", ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        zone.classList.remove("dxmt-drop");
+        let data;
+        try { data = JSON.parse(ev.dataTransfer.getData("text/plain")); } catch { return; }
+        if (data?.type !== DRAG_TYPE) return;
+        // A folder row takes it inside; a test row means "next to this test"; empty space means the root.
+        const target = zone.dataset.kind === "folder" ? zone.dataset.id
+          : zone.dataset.kind === "test" ? (zone.dataset.folder || null) : null;
+        if (data.kind === "folder" && data.id === target) return;
+        this.#change(s => move(s, data.kind, data.id, target));
+      });
+    }
+  }
+
+  async #load() {
+    this.error = null;
+    this.suite = null;
+    if (!this.moduleId) return;
+    try {
+      this.suite = await loadSuite(this.moduleId);
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err);
+      this.error = err.message;
+    }
+  }
+
+  /** Applies an edit and saves it. On a refused (stale) save the window reloads the file so nothing is overwritten. */
+  async #change(edit) {
+    if (!this.suite) return;
+    try {
+      this.suite = await saveSuite(this.moduleId, edit(this.suite));
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err);
+      ui.notifications.error(err.message);
+      await this.#load();
+    }
+    this.render();
+  }
+
+  async #askName(titleKey, value = "") {
+    try {
+      const name = await DialogV2.prompt({
+        window: { title: titleKey },
+        content: `<label>${t("Suite.Name")} <input type="text" name="name" value="${escapeHTML(value)}" maxlength="100" autofocus></label>`,
+        ok: { label: "DXMT.Suite.Save", icon: "fa-solid fa-check", callback: (ev, button) => button.form.elements.name.value },
+        rejectClose: false
+      });
+      return name?.trim() ? name : null;
+    } catch { return null; }
+  }
+
+  #entry(kind, id) {
+    return (kind === "folder" ? this.suite?.folders : this.suite?.tests)?.find(e => e.id === id);
+  }
+
+  static async #onNewFolder(event, target) {
+    const name = await this.#askName("DXMT.Suite.NewFolder");
+    if (!name) return;
+    const parent = target.dataset.id ?? null;
+    if (parent) this.collapsed.delete(parent);
+    this.#change(s => addFolder(s, foundry.utils.randomID(), name, parent));
+  }
+
+  static async #onNewTest(event, target) {
+    const name = await this.#askName("DXMT.Suite.NewTest");
+    if (!name) return;
+    const folder = target.dataset.id ?? null;
+    if (folder) this.collapsed.delete(folder);
+    this.#change(s => addTest(s, foundry.utils.randomID(), name, folder));
+  }
+
+  static async #onRename(event, target) {
+    const { kind, id } = target.closest(".dxmt-row").dataset;
+    const entry = this.#entry(kind, id);
+    if (!entry) return;
+    const name = await this.#askName("DXMT.Suite.Rename", entry.name);
+    if (name) this.#change(s => rename(s, kind, id, name));
+  }
+
+  static async #onDelete(event, target) {
+    const { kind, id } = target.closest(".dxmt-row").dataset;
+    const entry = this.#entry(kind, id);
+    if (!entry) return;
+    const ok = await DialogV2.confirm({
+      window: { title: "DXMT.Suite.Delete" },
+      content: `<p>${t(kind === "folder" ? "Suite.DeleteFolder" : "Suite.DeleteTest", { name: escapeHTML(entry.name) })}</p>`,
+      rejectClose: false
+    });
+    if (ok) this.#change(s => remove(s, kind, id));
+  }
+
+  static #onToggle(event, target) {
+    const id = target.closest(".dxmt-row").dataset.id;
+    if (this.collapsed.has(id)) this.collapsed.delete(id);
+    else this.collapsed.add(id);
+    this.render();
+  }
+
+  static #onExport(event, target) {
+    if (!this.suite) return;
+    const id = target.closest(".dxmt-row")?.dataset.id ?? null;
+    const name = id ? this.#entry("folder", id)?.name : this.moduleId;
+    const file = `dxmt-${String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.json`;
+    foundry.utils.saveDataToFile(serializeSuite(exportFolder(this.suite, id)), "application/json", file);
+  }
+
+  static #onImport(event, target) {
+    if (!this.suite) return;
+    const parent = target.closest(".dxmt-row")?.dataset.id ?? null;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      let data;
+      try {
+        data = JSON.parse(await file.text());
+      } catch {
+        return ui.notifications.error(t("Suite.ImportBad"));
+      }
+      if (parent) this.collapsed.delete(parent);
+      this.#change(s => importFolder(s, data, parent, () => foundry.utils.randomID()));
+    });
+    input.click();
+  }
+
+  static async #onReload() {
+    await this.#load();
+    this.render();
+  }
+}

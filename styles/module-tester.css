@@ -1,0 +1,20 @@
+.dxmt-suite .window-content { padding: 0; }
+.dxmt-suite-body { display: flex; flex-direction: column; height: 100%; }
+.dxmt-head { display: flex; gap: 0.5rem; align-items: center; padding: 0.5rem; border-bottom: 1px solid var(--color-border, #7a7971); }
+.dxmt-module { display: flex; gap: 0.4rem; align-items: center; flex: 1; min-width: 0; }
+.dxmt-module select { flex: 1; min-width: 0; }
+.dxmt-tools { display: flex; gap: 0.25rem; }
+.dxmt-tools button { width: 2rem; padding: 0; }
+.dxmt-error { margin: 0.5rem; color: var(--color-level-error, #c33); }
+
+.dxmt-tree { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 0.25rem 0 2rem; }
+.dxmt-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.2rem 0.5rem 0.2rem calc(0.5rem + var(--depth, 0) * 1.1rem); border-radius: 3px; }
+.dxmt-row:hover { background: rgba(255, 255, 255, 0.06); }
+.dxmt-row.dxmt-drop, .dxmt-tree.dxmt-drop { outline: 1px dashed var(--color-warm-2, #ff6400); }
+.dxmt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.dxmt-test .dxmt-name { cursor: grab; }
+.dxmt-count { opacity: 0.6; font-size: 0.85em; margin-left: 0.25rem; }
+.dxmt-row-tools { display: flex; gap: 0.5rem; opacity: 0; }
+.dxmt-row:hover .dxmt-row-tools, .dxmt-row:focus-within .dxmt-row-tools { opacity: 1; }
+.dxmt-empty { padding: 1rem; opacity: 0.7; text-align: center; }
+.dxmt-foot { padding: 0.3rem 0.5rem; font-size: 0.8em; opacity: 0.6; border-top: 1px solid var(--color-border, #7a7971); }

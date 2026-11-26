@@ -3,6 +3,8 @@
   "include": [
     "module.json",
     "scripts",
+    "templates",
+    "styles",
     "lang",
     "README.md",
     "CHANGELOG.md",
