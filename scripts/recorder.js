@@ -224,7 +224,8 @@ export class Recording {
     if (!actor) return;
     const clean = cleanChanges(changes);
     if (!Object.keys(clean).length) return;
-    const step = { kind: "action", op: "update", actor, changes: clean };
+    // `values`, not `changes`: `changes` is where every step's burst diff goes, and would overwrite this.
+    const step = { kind: "action", op: "update", actor, values: clean };
     if (item) step.item = this.#itemRef(item);
     this.#push(step);
   }

@@ -10,11 +10,17 @@ import {
   applyQuickDefaults, stripQuickDefaults
 } from "../scripts/fixture-rules.js";
 import { flattenPaths, completePath, valueHint } from "../scripts/paths.js";
-import { plainData, snapshotDiff, reverseAliases, rollRecord, cleanChanges, describeStep } from "../scripts/step-rules.js";
+import {
+  plainData, snapshotDiff, reverseAliases, rollRecord, cleanChanges, describeStep, D20_TYPES, setDieResult, setAdvantage,
+  setCritical
+} from "../scripts/step-rules.js";
 import { checkValue, getPath, recordedValue, toggleExpectation, pruneExpectations } from "../scripts/expect-rules.js";
 import {
   diceQueue, takeResult, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, testsInFolder
 } from "../scripts/run-rules.js";
+import {
+  ADDABLE, FIELDS, fieldsFor, newStep, setStepField, toggleInList, moveStep, addDie, removeDie, encodeItemRef, decodeItemRef
+} from "../scripts/step-forms.js";
 
 assert.equal(suiteDir("dxcufgbs-quest-log"), "modules/dxcufgbs-quest-log/tests");
 assert.deepEqual(emptySuite("m"), { schema: 1, module: "m", revision: 0, folders: [], tests: [] });
@@ -239,9 +245,37 @@ assert.equal(describeStep({ op: "roll", actor: "pc1", type: "skill", skill: "acr
 assert.equal(describeStep({ op: "roll", actor: "npc1", type: "attack", activity: { id: "a" }, item: { alias: "scimitar" }, rolls: [{ total: 18 }] }),
   "npc1 rolls attack scimitar: 18");
 assert.equal(describeStep({ op: "target", targets: [] }), "clear targets");
-assert.equal(describeStep({ op: "update", actor: "pc1", changes: { a: 1, b: 2, c: 3 } }), "pc1: a, b +1");
+assert.equal(describeStep({ op: "update", actor: "pc1", values: { a: 1, b: 2, c: 3 } }), "pc1: a, b +1");
+// An update step's payload and its burst diff live in different fields, so neither overwrites the other.
+assert.equal(describeStep({ op: "update", actor: "pc1", values: { a: 1 }, changes: { "pc1.a": { from: 0, to: 1 } } }), "pc1: a");
 assert.equal(describeStep({ op: "dialog", title: "Check", answer: { button: "advantage" } }), "dialog: Check → advantage");
 assert.equal(describeStep({ op: "checkpoint" }), "checkpoint");
+
+// Steering a roll step.
+const atkStep = { type: "attack", rolls: [{ total: 23, dice: [{ faces: 20, results: [19] }] }] };
+setDieResult(atkStep, 0, 0, 0, 3);
+assert.deepEqual(atkStep.rolls[0], { total: null, dice: [{ faces: 20, results: [3] }] });
+setDieResult(atkStep, 0, 0, 0, 25);                               // clamped to the die
+assert.equal(atkStep.rolls[0].dice[0].results[0], 20);
+setDieResult(atkStep, 0, 0, 0, 3);
+setAdvantage(atkStep, 1);
+assert.deepEqual(atkStep.rolls[0].dice[0], { faces: 20, results: [3, 3], dropped: [1] });
+assert.equal(atkStep.advantageMode, 1);
+setDieResult(atkStep, 0, 0, 1, 17);                               // advantage keeps the higher
+assert.deepEqual(atkStep.rolls[0].dice[0].dropped, [0]);
+setAdvantage(atkStep, -1);                                        // disadvantage keeps the lower
+assert.deepEqual(atkStep.rolls[0].dice[0].dropped, [1]);
+setAdvantage(atkStep, 0);
+assert.deepEqual(atkStep.rolls[0].dice[0], { faces: 20, results: [3] });
+assert.ok(!("advantageMode" in atkStep));
+const dmgStep = { type: "damage", rolls: [{ total: 6, dice: [{ faces: 6, results: [1, 3] }] }] };
+setCritical(dmgStep, false);
+assert.deepEqual(dmgStep.rolls[0].dice[0].results, [1]);
+setCritical(dmgStep, true);
+assert.deepEqual(dmgStep.rolls[0].dice[0].results, [1, 1]);
+assert.equal(dmgStep.critical, true);
+assert.ok(D20_TYPES.has("savingThrow") && !D20_TYPES.has("damage"));
+assert.deepEqual(diceQueue({ random: true, rolls: [{ dice: [{ faces: 20, results: [5] }] }] }), []);
 
 console.log("step rules: all checks passed");
 
@@ -277,6 +311,7 @@ assert.deepEqual(recordedValue(recSteps, 3, "pc1.system.attributes.hp.value"), {
 assert.deepEqual(recordedValue(recSteps, 1, "step.rolls.0.total"), { known: true, value: 23 });
 assert.deepEqual(recordedValue(recSteps, 2, "step.text"), { known: true, value: "hit" });
 assert.deepEqual(recordedValue(recSteps, 2, "step.nope"), { known: false });
+assert.deepEqual(recordedValue([{ rolls: [{ total: null }] }], 0, "step.rolls.0.total"), { known: false });   // an edited roll
 
 let ex = toggleExpectation({}, "s2", "pc1.hp", 4);
 assert.deepEqual(ex, { s2: [{ path: "pc1.hp", op: "eq", value: 4 }] });
@@ -336,3 +371,59 @@ assert.deepEqual(testsInFolder(runTree, null).map(t => t.id).sort(), ["t1", "t2"
 assert.deepEqual(testsInFolder(runTree, "missing"), []);
 
 console.log("run rules: all checks passed");
+
+// ---- Step forms
+const ns = newStep("roll", "r1", { actor: "pc1" });
+assert.deepEqual(ns, { id: "r1", kind: "action", op: "roll", actor: "pc1", type: "skill", skill: "acr",
+  rolls: [{ formula: "1d20", total: null, dice: [{ faces: 20, results: [10] }] }] });
+assert.equal(newStep("chat", "c", { actor: "npc1" }).kind, "observation");
+assert.equal(newStep("checkpoint", "k").kind, "checkpoint");
+assert.deepEqual(newStep("wait", "w"), { id: "w", kind: "action", op: "wait", ms: 1000 });
+assert.deepEqual(newStep("update", "u", { actor: "pc1" }), { id: "u", kind: "action", op: "update", actor: "pc1", values: {} });
+assert.ok(ADDABLE.every(op => FIELDS[op]));
+assert.deepEqual(fieldsFor(ns).map(f => f.key), ["actor", "type", "skill"]);
+setStepField(ns, "type", "rollType", "damage");
+assert.deepEqual(fieldsFor(ns).map(f => f.key), ["actor", "type", "item", "activity"]);
+assert.ok(ns.random && !ns.skill && ns.rolls.length === 0);    // damage starts random, old fields gone
+addDie(ns, 6); addDie(ns, 6); addDie(ns, 8);
+assert.deepEqual(ns.rolls[0].dice, [{ faces: 6, results: [3, 3] }, { faces: 8, results: [4] }]);
+assert.ok(!ns.random);
+removeDie(ns, 0, 1, 0);
+assert.deepEqual(ns.rolls[0].dice, [{ faces: 6, results: [3, 3] }]);
+removeDie(ns, 0, 0, 0); removeDie(ns, 0, 0, 0);
+assert.deepEqual(ns.rolls, []);
+setStepField(ns, "type", "rollType", "savingThrow");
+assert.equal(ns.ability, "str");
+assert.equal(ns.rolls[0].dice[0].faces, 20);
+
+assert.equal(encodeItemRef({ alias: "shield" }), "alias:shield");
+assert.equal(encodeItemRef({ id: "abc", name: "Scimitar: Fancy" }), "id:abc:Scimitar: Fancy");
+assert.deepEqual(decodeItemRef("id:abc:Scimitar: Fancy"), { id: "abc", name: "Scimitar: Fancy" });
+assert.deepEqual(decodeItemRef("alias:shield"), { alias: "shield" });
+assert.equal(decodeItemRef(""), null);
+
+const use = newStep("useActivity", "u", { actor: "pc1" });
+use.activity = { id: "x" };
+setStepField(use, "item", "item", "alias:shield");
+assert.deepEqual(use.item, { alias: "shield" });
+assert.equal(use.activity, null);                                  // a new item resets its activity
+setStepField(use, "activity", "activity", "act1", { id: "act1", type: "utility", name: "Use" });
+assert.deepEqual(use.activity, { id: "act1", type: "utility", name: "Use" });
+setStepField(use, "usage.spell.slot", "slot", "spell2");
+assert.equal(use.usage.spell.slot, "spell2");
+setStepField(use, "usage.spell.slot", "slot", "");
+assert.ok(!use.usage.spell);
+toggleInList(use, "targets", "npc1", true); toggleInList(use, "targets", "npc2", true); toggleInList(use, "targets", "npc1", false);
+assert.deepEqual(use.targets, ["npc2"]);
+const mv = newStep("move", "m", { token: "pc1" });
+setStepField(mv, "x", "number", "-3");
+assert.equal(mv.x, 0);
+setStepField(newStep("dialog", "d"), "answer.button", "text", "yes");
+const dl = setStepField(newStep("dialog", "d"), "answer.button", "text", "yes");
+assert.equal(dl.answer.button, "yes");
+const list = [{ id: "a" }, { id: "b" }, { id: "c" }];
+assert.deepEqual(moveStep(list, 0, 1).map(s => s.id), ["b", "a", "c"]);
+assert.deepEqual(moveStep(list, 0, -1).map(s => s.id), ["b", "a", "c"]);   // out of range: unchanged
+assert.equal(describeStep({ op: "wait", ms: 500 }), "wait 500 ms");
+
+console.log("step forms: all checks passed");

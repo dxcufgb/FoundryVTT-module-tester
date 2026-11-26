@@ -45,20 +45,29 @@ https://github.com/dxcufgb/FoundryVTT-module-tester/releases/latest/download/mod
   - **checks:** = ≠ > ≥ < ≤, contains (lists, text), matches (a regular expression), exists, absent.
   
   Each expected value shows ✓ or ✗ for what the recording saw at that step, or ? when the recording never saw that value change; the run will check it then.
+- **Editing steps:** after recording (or without recording at all), the Steps list lets you:
+  - **edit** a step (✎): its actor, item and activity (picked from the actor's items), targets, spell slot, roll type and skill / ability, token position, condition, the values a "Change values" step sets (paths autocomplete), a dialog's button, a chat message's speaker;
+  - **move** it up or down (↑ ↓) and **remove** it (✕);
+  - **add** a step at the end: use an item or spell, roll, target, move a token, change values, condition on / off, remove an item, answer a dialog, chat message appears, checkpoint, or **wait** (a pause in milliseconds).
+  
+  A new roll gets one d20 showing 10 (or random dice for damage); use **+ die** to add dice with set results, and empty a die's box to remove it.
+- **Steering rolls:** a recorded roll step shows its dice as boxes. Change them to decide what the replay rolls, for example a 2 on the d20 to force a miss. You can also switch normal / advantage / disadvantage (a second d20 appears; the dropped one is greyed), switch Critical on a damage roll (the dice double), or tick **Random** to roll real dice there. After an edit, the step's own expected values show "?" until the run decides them.
 - **Running tests:** ▶ on a test, on a folder (everything in it) or at the top of the window (every test). The editor's **Run** runs its version, saved or not. A run:
   1. builds the setup;
   2. replays each action, with every die showing what it showed in the recording, and dnd5e rolls and activities taking the answers their dialogs got (advantage, attack mode, critical, spell slot) without opening the dialogs. A module's own prompts are answered with the recorded button and form values, and a dialog the recording never saw is closed and noted;
   3. waits for each step to settle, then checks that step's expected values;
   4. tears everything down.
+
+  **When a step fails, the run stops right there** (the default) and leaves everything as it was at that moment: the actors, tokens on the test scene (shown) and the chat (the sidebar switches to it). The results window says where it stopped, links the test's actors, marks the remaining steps "not run" and offers **Tear down** for when you're done. A folder run stops there too.
   
   The results window shows each test and step as ✓, ✗, error or skipped (configuration dialogs the replay answered directly), each failed check as "expected · got", and how long each step took. The last result shows as a badge next to each test. Replayed roll types: attack, damage, skill, tool, ability check, saving throw, concentration, death save.
+- **Show data (JSON):** right-click an actor in the Actors directory, or open the ⋮ menu in an actor sheet's header, and pick **Show data (JSON)** (GM only). A window shows the actor as formatted JSON, following it live. Views: everything, values (derived ones included), stored values, flags, effects, items. Type a path (with completion) to narrow it to one part, and copy what's shown.
 - **A suite per module:** a module's tests live in `modules/<module-id>/tests/dxmt-suite.json`, saved on every change. The file is written with sorted keys, so a git diff only shows real changes. If the file changed since the window loaded it (another GM, or a `git pull`), the save is refused and the newest version is loaded instead.
 
 ## Settings
 
 GM only:
-- **Keep the setup after a failed run** (off): leave a failed test's actors, scene and chat in the world to look at. Tear them down from the Module Tester window.
-- **Stop a folder run at the first failure** (off).
+- **Stop at the first failure** (on): stop at a failed step and leave everything as it is then. Turn it off to run every step, always tear down, and carry on through a folder.
 
 Hidden: the last picked module is kept per browser (`dxcufgbs-module-tester.targetModule`), The setup that's in the world now (`dxcufgbs-module-tester.run`) and the last result of every test (`dxcufgbs-module-tester.results`) are world settings.
 
@@ -76,6 +85,7 @@ await api.teardown();                                      // delete everything 
 const result = await api.runTest(test, "dxcufgbs-quest-log");   // {status: "pass"|"fail"|"error", steps: […]}
 const results = await api.runTests(suite.tests, "dxcufgbs-quest-log");
 api.lastResults("dxcufgbs-quest-log");                     // {[testId]: {status, at, duration, failed}}
+api.showData(actor);                                       // the JSON window for an actor (GM only)
 ```
 
 To run a whole suite from a macro or a browser-automation script: `const api = game.modules.get("dxcufgbs-module-tester").api; const s = await api.loadSuite(id); (await api.runTests(s.tests, id)).every(r => r.status === "pass")`.

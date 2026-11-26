@@ -55,8 +55,9 @@ export function getPath(obj, path) {
  */
 export function recordedValue(steps, index, path) {
   if (path.startsWith("step.")) {
+    // null too: an edited roll clears its recorded total, which only the run can tell.
     const value = getPath(steps[index], path.slice(5));
-    return value === undefined ? { known: false } : { known: true, value };
+    return value === undefined || value === null ? { known: false } : { known: true, value };
   }
   for (let i = index; i >= 0; i--) {
     const change = steps[i]?.changes?.[path];

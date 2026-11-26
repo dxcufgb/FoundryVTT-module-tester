@@ -2,7 +2,7 @@
 //
 // A step: {id, kind: "action" | "observation" | "checkpoint", op, …, changes?}
 //   action       useActivity {actor, item, activity, targets, usage} · roll {actor, type, activity?, ability?, skill?,
-//                tool?, advantageMode?, rolls} · target {targets} · move {token, x, y} · update {actor, item?, changes}
+//                tool?, advantageMode?, rolls} · target {targets} · move {token, x, y} · update {actor, item?, values}
 //                · effect {actor, status, active} · createItem {actor, data} · deleteItem {actor, item}
 //   observation  dialog {app, title, answer?} · chat {speaker, messageType, rollType, flavor, text, totals}
 //   checkpoint   {label}
@@ -78,6 +78,61 @@ export function cleanChanges(changes) {
   return out;
 }
 
+// ---- Steering a roll step: the replay feeds its dice in, so editing them decides what the roll shows.
+
+/** Roll types made with a d20, where advantage and disadvantage apply. */
+export const D20_TYPES = new Set(["attack", "skill", "tool", "toolCheck", "abilityCheck", "check", "savingThrow", "save",
+  "concentration", "deathSave", "initiative", "d20Test"]);
+
+const firstD20 = step => step.rolls?.[0]?.dice?.find(d => d.faces === 20);
+
+/** Which of two d20 results is dropped for a mode (1 keeps the higher, -1 the lower). */
+function dropFor(results, mode) {
+  if (results.length < 2 || !mode) return undefined;
+  const keep = mode === 1 ? (results[0] >= results[1] ? 0 : 1) : (results[0] <= results[1] ? 0 : 1);
+  return [1 - keep];
+}
+
+/** Sets one die result (clamped to its faces). The recorded total no longer holds, so it is cleared. */
+export function setDieResult(step, r, d, k, value) {
+  const die = step.rolls?.[r]?.dice?.[d];
+  if (!die || k >= die.results.length) return step;
+  die.results[k] = Math.min(die.faces, Math.max(1, Math.round(Number(value) || 1)));
+  if (die.faces === 20 && D20_TYPES.has(step.type)) {
+    const dropped = dropFor(die.results, step.advantageMode);
+    if (dropped) die.dropped = dropped; else delete die.dropped;
+  }
+  step.rolls[r].total = null;
+  return step;
+}
+
+/** Normal (0), advantage (1) or disadvantage (-1): a second d20 is added (a copy) or the extra one dropped. */
+export function setAdvantage(step, mode) {
+  mode = Number(mode) || 0;
+  if (mode) step.advantageMode = mode; else delete step.advantageMode;
+  const die = firstD20(step);
+  if (die) {
+    if (mode && die.results.length === 1) die.results.push(die.results[0]);
+    if (!mode && die.results.length > 1) die.results = die.results.slice(0, 1);
+    const dropped = dropFor(die.results, mode);
+    if (dropped) die.dropped = dropped; else delete die.dropped;
+    step.rolls[0].total = null;
+  }
+  return step;
+}
+
+/** A critical damage roll rolls twice the dice: switching it on repeats each die's results, off halves them. */
+export function setCritical(step, on) {
+  step.critical = !!on;
+  for (const roll of step.rolls ?? []) {
+    for (const die of roll.dice ?? []) {
+      die.results = on ? [...die.results, ...die.results] : die.results.slice(0, Math.max(1, Math.ceil(die.results.length / 2)));
+    }
+    roll.total = null;
+  }
+  return step;
+}
+
 const ADV = { "-1": "disadvantage", 0: "", 1: "advantage" };
 const itemName = item => (typeof item === "string" ? item : item?.alias ?? item?.name ?? "?");
 
@@ -97,7 +152,7 @@ export function describeStep(step) {
     case "target": return step.targets?.length ? `target ${step.targets.join(", ")}` : "clear targets";
     case "move": return `${step.token} moves to ${step.x}, ${step.y}`;
     case "update": {
-      const keys = Object.keys(step.changes ?? {});
+      const keys = Object.keys(step.values ?? {});
       return `${step.actor}${step.item ? `.${itemName(step.item)}` : ""}: ${keys.slice(0, 2).join(", ")}${keys.length > 2 ? ` +${keys.length - 2}` : ""}`;
     }
     case "effect": return `${step.actor} ${step.active ? "gains" : "loses"} ${step.status}`;
@@ -106,6 +161,7 @@ export function describeStep(step) {
     case "dialog": return `dialog: ${step.title ?? step.app}${step.answer?.button ? ` → ${step.answer.button}` : ""}`;
     case "chat": return `chat: ${step.speaker ?? "?"}${step.flavor ? ` — ${step.flavor}` : ""}`;
     case "checkpoint": return `checkpoint${step.label ? `: ${step.label}` : ""}`;
+    case "wait": return `wait ${step.ms ?? 0} ms`;
     default: return step.op ?? "?";
   }
 }

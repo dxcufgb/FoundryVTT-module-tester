@@ -1,0 +1,9 @@
+<section class="dxmt-data-body">
+  <header class="dxmt-head">
+    <select name="view">{{#each views}}<option value="{{v}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+    <input type="text" name="path" value="{{path}}" list="{{listId}}" autocomplete="off" spellcheck="false" placeholder="{{localize "DXMT.Data.PathPlaceholder"}}">
+    <datalist id="{{listId}}"></datalist>
+    <button type="button" data-action="dxmtCopyData" data-tooltip="DXMT.Data.Copy"><i class="fa-solid fa-copy"></i></button>
+  </header>
+  <pre class="dxmt-json">{{json}}</pre>
+</section>

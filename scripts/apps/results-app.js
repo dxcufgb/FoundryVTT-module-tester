@@ -6,9 +6,13 @@ import { MODULE_ID, t } from "../util.js";
 import { OP_LABELS } from "../expect-rules.js";
 import { valueHint } from "../paths.js";
 import { runTests } from "../runner.js";
+import { currentRun, teardown } from "../fixtures.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
-const ICONS = { pass: "fa-circle-check", fail: "fa-circle-xmark", error: "fa-triangle-exclamation", skipped: "fa-circle-minus", running: "fa-spinner fa-spin" };
+const ICONS = {
+  pass: "fa-circle-check", fail: "fa-circle-xmark", error: "fa-triangle-exclamation", skipped: "fa-circle-minus",
+  notrun: "fa-circle", running: "fa-spinner fa-spin"
+};
 const show = value => (Array.isArray(value) ? JSON.stringify(value) : valueHint({ leaf: true, value }));
 
 export class ResultsApp extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -17,8 +21,19 @@ export class ResultsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     classes: ["dxmt-results"],
     tag: "div",
     window: { title: "DXMT.Results.Title", icon: "fa-solid fa-list-check", resizable: true },
-    position: { width: 560, height: 640 }
+    position: { width: 560, height: 640 },
+    actions: { dxmtTeardown: async () => teardown() }
   };
+
+  async _onFirstRender(context, options) {
+    await super._onFirstRender(context, options);
+    this.runHook = Hooks.on("dxmtRunChanged", () => this.rendered && this.render());
+  }
+
+  _onClose(options) {
+    super._onClose(options);
+    Hooks.off("dxmtRunChanged", this.runHook);
+  }
 
   static PARTS = { main: { template: `modules/${MODULE_ID}/templates/results.hbs`, scrollable: [".dxmt-results-body"] } };
 
@@ -48,7 +63,16 @@ export class ResultsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const shown = [...this.results];
     if (this.live && !shown.some(r => r === this.live)) shown.push({ ...this.live, status: "running" });
     const done = this.results.length;
+    // A run that stopped at a failure leaves its setup in the world: say where, and link its actors.
+    const paused = this.results.find(r => r.paused);
+    const run = currentRun();
+    const stopped = paused && run?.testId === paused.testId ? {
+      text: t("Results.Stopped", { step: paused.paused.stepIndex + 1, name: paused.name }),
+      actors: Object.entries(run.aliases).filter(([alias]) => !alias.includes("."))
+        .map(([alias, uuid]) => ({ alias, uuid, name: fromUuidSync(uuid)?.name ?? alias }))
+    } : null;
     return {
+      stopped,
       running: !!this.planned,
       progress: this.planned ? t("Results.Progress", { done, total: this.planned.length }) : null,
       summary: !this.planned && this.results.length ? t("Results.Summary", {

@@ -136,10 +136,58 @@
         <span class="dxmt-step-n">{{n}}</span>
         <span class="dxmt-step-text">{{text}}</span>
         {{#if changeCount}}<span class="dxmt-count" data-tooltip="DXMT.Editor.ChangesHint">Δ{{changeCount}}</span>{{/if}}
+        <a data-action="dxmtToggleEdit" data-tooltip="DXMT.Editor.EditStep" class="{{#if editing}}dxmt-on{{/if}}"><i class="fa-solid fa-pen"></i></a>
+        <a data-action="dxmtMoveStep" data-dir="-1" data-tooltip="DXMT.Editor.MoveUp" {{#if first}}class="dxmt-off"{{/if}}><i class="fa-solid fa-arrow-up"></i></a>
+        <a data-action="dxmtMoveStep" data-dir="1" data-tooltip="DXMT.Editor.MoveDown" {{#if last}}class="dxmt-off"{{/if}}><i class="fa-solid fa-arrow-down"></i></a>
         <a data-action="dxmtAddExpect" data-tooltip="DXMT.Expect.Add"><i class="fa-solid fa-square-check"></i></a>
         <a data-action="dxmtRemoveStep" data-tooltip="DXMT.Editor.RemoveStep"><i class="fa-solid fa-xmark"></i></a>
       </div>
-      {{#each rolls}}<div class="dxmt-step-detail"><i class="fa-solid fa-dice-d20"></i> <code>{{this}}</code></div>{{/each}}
+      {{#if editing}}
+      <div class="dxmt-step-form">
+        {{#each form}}
+        <div class="dxmt-field">
+          <span class="dxmt-field-label">{{label}}</span>
+          {{#if (eq kind "select")}}
+          <select name="stepField" data-key="{{key}}" data-type="{{type}}">{{#each options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+          {{else if (eq kind "checks")}}
+          <span class="dxmt-checks">{{#each options}}<label><input type="checkbox" name="stepCheck" data-key="{{../key}}" value="{{value}}" {{#if checked}}checked{{/if}}> {{label}}</label>{{/each}}{{#if empty}}<span class="dxmt-hint">{{localize "DXMT.Editor.NoTokens"}}</span>{{/if}}</span>
+          {{else if (eq kind "number")}}
+          <input type="number" min="0" name="stepField" data-key="{{key}}" data-type="{{type}}" value="{{value}}">
+          {{else if (eq kind "checkbox")}}
+          <input type="checkbox" name="stepField" data-key="{{key}}" data-type="{{type}}" {{#if value}}checked{{/if}}>
+          {{else if (eq kind "changes")}}
+          <span class="dxmt-changes-edit">
+            {{#each rows}}
+            <span class="dxmt-override" data-chg="{{k}}">
+              <input type="text" name="chgPath" value="{{path}}" list="{{@root.pathListId}}" autocomplete="off" spellcheck="false">
+              <input type="text" name="chgValue" value="{{value}}" placeholder="{{localize "DXMT.Editor.ValuePlaceholder"}}">
+              <a data-action="dxmtRemoveChange"><i class="fa-solid fa-xmark"></i></a>
+            </span>
+            {{/each}}
+            <a data-action="dxmtAddChange"><i class="fa-solid fa-plus"></i> {{localize "DXMT.Editor.AddChange"}}</a>
+          </span>
+          {{else}}
+          <input type="text" name="stepField" data-key="{{key}}" data-type="{{type}}" value="{{value}}">
+          {{/if}}
+        </div>
+        {{/each}}
+      </div>
+      {{/if}}
+      {{#if roll}}
+      <div class="dxmt-step-detail dxmt-roll">
+        {{#each roll.rolls}}
+        <span class="dxmt-roll-line {{#if ../roll.random}}dxmt-dim{{/if}}">
+          <i class="fa-solid fa-dice-d20"></i> <code>{{formula}}</code>
+          {{#each dice}}{{#each results}}<input type="number" name="rollDie" data-r="{{../../ri}}" data-d="{{../di}}" data-k="{{k}}" min="1" max="{{../faces}}" value="{{v}}" class="{{#if dropped}}dxmt-dropped{{/if}}" data-tooltip="d{{../faces}}" {{#if ../../../roll.random}}disabled{{/if}}>{{/each}}{{/each}}
+          {{#if total}}<span class="dxmt-count">= {{total}}</span>{{/if}}
+        </span>
+        {{/each}}
+        <select name="rollAddDie" class="dxmt-add-die" data-tooltip="DXMT.Roll.AddDieHint"><option value="">+ {{localize "DXMT.Roll.Die"}}</option>{{#each dieFaces}}<option value="{{this}}">d{{this}}</option>{{/each}}</select>
+        {{#if roll.d20}}<select name="rollMode">{{#each roll.modes}}<option value="{{v}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>{{/if}}
+        {{#if roll.damage}}<label><input type="checkbox" name="rollCritical" {{#if roll.critical}}checked{{/if}}> {{localize "DXMT.Roll.Critical"}}</label>{{/if}}
+        <label data-tooltip="DXMT.Roll.RandomHint"><input type="checkbox" name="rollRandom" {{#if roll.random}}checked{{/if}}> {{localize "DXMT.Roll.Random"}}</label>
+      </div>
+      {{/if}}
       {{#if answer}}<div class="dxmt-step-detail"><i class="fa-solid fa-reply"></i> {{answer}}</div>{{/if}}
       {{#if expects.length}}
       <div class="dxmt-expects">
@@ -166,6 +214,10 @@
   {{else}}
   <p class="dxmt-hint">{{localize "DXMT.Editor.NoSteps"}}</p>
   {{/if}}
+  <div class="dxmt-add-step">
+    <select name="addOp">{{#each addOps}}<option value="{{op}}">{{label}}</option>{{/each}}</select>
+    <button type="button" data-action="dxmtAddStep"><i class="fa-solid fa-plus"></i> {{localize "DXMT.Editor.AddStep"}}</button>
+  </div>
 </section>
 
 <footer class="dxmt-editor-foot">

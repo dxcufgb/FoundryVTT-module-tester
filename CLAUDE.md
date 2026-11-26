@@ -36,7 +36,13 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
   fills one shared `<datalist>` per window on every keystroke.
 - `scripts/fixtures.js` – `buildSetup` / `teardown` / `currentRun`. The world setting `run` lists every created
   document's uuid, written as each one is made; teardown deletes newest first and views `previousScene` again.
-- `scripts/step-rules.js` – pure step rules: the step shapes (header comment), `plainData` (JSON-safe copy of live
+- `scripts/step-forms.js` – pure rules for hand-made steps: `ADDABLE`, `FIELDS` (per op: key + input type; the
+  editor's form is generic over it), `fieldsFor`, `newStep`, `setStepField` (a roll-type change resets the roll's
+  fields and dice), `toggleInList`, `moveStep`, `addDie` / `removeDie`, item refs as select values
+  (`alias:<a>` / `id:<id>:<name>`).
+- `scripts/step-rules.js` – pure step rules: roll steering (`setDieResult`, `setAdvantage`, `setCritical`,
+  `D20_TYPES`; an edit clears the recorded total; `step.random` makes `diceQueue` empty; `step.critical`
+  overrides the recorded damage dialog answer), the step shapes (header comment), `plainData` (JSON-safe copy of live
   DataModels, derived values included), `snapshotDiff`, `reverseAliases`, `rollRecord`, `cleanChanges`, `describeStep`.
 - `scripts/expect-rules.js` – pure expected-value rules: `OPS`, `checkValue` (numbers compare as numbers, so "16"
   equals 16; a broken regex fails, never throws), `getPath` (numeric segments index arrays), `recordedValue` (the
@@ -61,7 +67,14 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
   (`subsequentActions: false` on uses); the dialog step before a roll supplies attack mode / critical. Other dialogs
   are answered at render from the next matching dialog step; unrecorded ones are closed and noted. Each step
   settles (no watched hook for `SETTLE` ms) before its expectations are checked against `snapshotRun`.
-- `scripts/apps/results-app.js` – the results window (live progress via `dxmtTestProgress`).
+  With `pauseOnFailure` (default on) the first fail/error step ends the run: later steps become `notrun`, nothing
+  is torn down, the test scene is viewed and the sidebar shows chat; `result.paused = {stepIndex}`; `runTests`
+  stops there.
+- `scripts/apps/results-app.js` – the results window (live progress via `dxmtTestProgress`); while a stopped run's
+  setup is in the world it shows where it stopped, links the actors and offers Tear down.
+- `scripts/apps/data-viewer.js` – "Show data (JSON)" for an actor (GM only), from `getActorContextOptions` and
+  `getHeaderControlsActorSheetV2` (both dnd5e sheets are ActorSheetV2). Views from `plainData` (derived values
+  included) or `_source`; path narrowing with the shared completion; follows the actor through document hooks.
 - `scripts/apps/recorder-bar.js` – the recording bar; closing it stops the recording; steps go to the open editor's
   `appendSteps`, or straight into the suite file.
 - `scripts/apps/test-editor.js` – the test editor (one window per test id). Edits a working copy; Save writes it into
@@ -99,6 +112,9 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
   into the test, so a test never depends on world documents.
 - One setup in the world at a time. Every document a build makes goes into `run.created` the moment it exists.
   `trackInRun` writes are queued one at a time, so documents made together don't overwrite each other's entry.
+- A step's `changes` is ALWAYS the recorded burst diff (`{path: {from, to}}`). Step payloads never use that name: an
+  update step's values are `values` (it was `changes` once, and the burst diff overwrote it).
+- The runner hands Foundry copies (`structuredClone`) of step data: `update()` and `use()` mutate what they get.
 - Steps name items by alias when they have one, else `{id, name}` (embedded ids survive actor creation, so items that
   came with a source actor keep their id from run to run). Token steps use the actor alias, without `.token`.
 - Dice in steps are recorded results; M5's replay feeds them back. When pinning dice in live tests,

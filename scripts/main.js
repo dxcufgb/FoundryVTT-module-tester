@@ -19,6 +19,7 @@
  *                                ({testId, name, status: "pass"|"fail"|"error", duration, steps: [{status, checks,…}]})
  *   runTests(tests, moduleId)    runs tests one after another; returns their results
  *   lastResults(moduleId)        {[testId]: {status, at, duration, failed}}
+ *   showData(actor)              GM only; the actor's values, flags, effects and items as formatted JSON
  */
 import { MODULE_ID } from "./suite.js";
 import { loadSuite, saveSuite } from "./store.js";
@@ -26,6 +27,7 @@ import { buildSetup, teardown, currentRun, RUN_SETTING } from "./fixtures.js";
 import { SuiteApp } from "./apps/suite-app.js";
 import { TestEditor } from "./apps/test-editor.js";
 import { runTest, runTests, lastResults, RESULTS_SETTING } from "./runner.js";
+import { DataViewer } from "./apps/data-viewer.js";
 
 Hooks.once("init", () => {
   // The module last picked in the suite window, per browser.
@@ -34,19 +36,29 @@ Hooks.once("init", () => {
   game.settings.register(MODULE_ID, RUN_SETTING, { scope: "world", config: false, type: Object, default: null });
   // The last result of every test, per module (for the badges in the suite window).
   game.settings.register(MODULE_ID, RESULTS_SETTING, { scope: "world", config: false, type: Object, default: {} });
-  game.settings.register(MODULE_ID, "keepOnFailure", {
-    name: "DXMT.Settings.KeepOnFailure.Name", hint: "DXMT.Settings.KeepOnFailure.Hint",
-    scope: "world", config: true, restricted: true, type: Boolean, default: false
-  });
-  game.settings.register(MODULE_ID, "stopOnFailure", {
-    name: "DXMT.Settings.StopOnFailure.Name", hint: "DXMT.Settings.StopOnFailure.Hint",
-    scope: "world", config: true, restricted: true, type: Boolean, default: false
+  game.settings.register(MODULE_ID, "pauseOnFailure", {
+    name: "DXMT.Settings.PauseOnFailure.Name", hint: "DXMT.Settings.PauseOnFailure.Hint",
+    scope: "world", config: true, restricted: true, type: Boolean, default: true
   });
   game.modules.get(MODULE_ID).api = {
     open: () => SuiteApp.open(),
     openTest: (moduleId, testId) => TestEditor.open(moduleId, testId),
-    loadSuite, saveSuite, buildSetup, teardown, currentRun, runTest, runTests, lastResults
+    loadSuite, saveSuite, buildSetup, teardown, currentRun, runTest, runTests, lastResults,
+    showData: actor => DataViewer.open(actor)
   };
+});
+
+// "Show data (JSON)": in the Actors directory's right-click menu and in every actor sheet's header menu (GM only).
+Hooks.on("getActorContextOptions", (app, options) => {
+  options.push({
+    name: "DXMT.Data.Menu", icon: '<i class="fa-solid fa-code"></i>',
+    condition: () => game.user.isGM,
+    callback: li => DataViewer.open(game.actors.get(li.closest("[data-entry-id]")?.dataset.entryId))
+  });
+});
+Hooks.on("getHeaderControlsActorSheetV2", (app, controls) => {
+  if (!game.user.isGM) return;
+  controls.push({ icon: "fa-solid fa-code", label: "DXMT.Data.Menu", action: "dxmtShowData", onClick: () => DataViewer.open(app.document) });
 });
 
 // A button in the sidebar's tab bar, just above the expand/collapse toggle (GM only).

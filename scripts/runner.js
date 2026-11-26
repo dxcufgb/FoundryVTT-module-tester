@@ -179,7 +179,7 @@ class TestRun {
           if (next.kind === "action" && next.op !== "roll") break;
           if (next.op === "roll") this.queue.push(...diceQueue(next));
         }
-        const results = await activity.use({ ...(step.usage ?? {}), subsequentActions: false }, { configure: false }, {});
+        const results = await activity.use({ ...structuredClone(step.usage ?? {}), subsequentActions: false }, { configure: false }, {});
         return { usage: step.usage, message: !!results?.message };
       }
       case "roll": return this.#roll(step, index, actor);
@@ -192,11 +192,11 @@ class TestRun {
       case "update": {
         const target = step.item ? this.#item(actor, step.item) : actor;
         if (!target) throw new Error(`nothing to update for ${step.actor}`);
-        await target.update(step.changes);
-        return { changes: step.changes };
+        await target.update(structuredClone(step.values ?? {}));   // Foundry expands (mutates) what it's given
+        return { values: step.values };
       }
       case "effect": await actor.toggleStatusEffect(step.status, { active: step.active }); return {};
-      case "createItem": await actor.createEmbeddedDocuments("Item", [step.data]); return {};
+      case "createItem": await actor.createEmbeddedDocuments("Item", [structuredClone(step.data)]); return {};
       case "deleteItem": await this.#item(actor, step.item)?.delete(); return {};
       case "dialog": {
         if (CONFIG_DIALOG.test(step.app)) return { skipped: true, answer: step.answer };
@@ -211,6 +211,7 @@ class TestRun {
         return this.chats.splice(i, 1)[0];
       }
       case "checkpoint": return {};
+      case "wait": await wait(Math.min(Number(step.ms) || 0, STEP_TIMEOUT - 1000)); return {};
       default: return { skipped: true };
     }
   }
@@ -235,7 +236,7 @@ class TestRun {
         break;
       case "damage":
         if (!activity) throw new Error(`no damage roll for ${step.actor}`);
-        await activity.rollDamage({ isCritical: answer?.button === "critical" }, dialog, {});
+        await activity.rollDamage({ isCritical: step.critical ?? answer?.button === "critical" }, dialog, {});
         break;
       case "skill": await actor.rollSkill({ skill: step.skill, ...adv }, dialog); break;
       case "tool": case "toolCheck": await actor.rollToolCheck({ tool: step.tool, ...adv }, dialog); break;
@@ -283,13 +284,25 @@ class TestRun {
         if (record.missing) this.notes.push(step.op === "chat" ? "no matching chat message" : "the dialog didn't appear");
         result.steps.push({ stepId: step.id, index, text: describeStep(step), status, error, checks, notes: [...this.notes], duration: Date.now() - t0 });
         Hooks.callAll("dxmtTestProgress", this, result);
+        // Stop right here and leave the world as it is now, so the failure can be looked at.
+        if (["fail", "error"].includes(status) && game.settings.get(MODULE_ID, "pauseOnFailure")) {
+          result.paused = { stepIndex: index };
+          for (const [i, rest] of this.test.steps.slice(index + 1).entries()) {
+            result.steps.push({ stepId: rest.id, index: index + 1 + i, text: describeStep(rest), status: "notrun", checks: [], notes: [], duration: 0 });
+          }
+          break;
+        }
       }
     } finally {
       this.uninstall();
       result.status = testStatus(result.steps);
       result.duration = Date.now() - startedAt;
-      const keep = game.settings.get(MODULE_ID, "keepOnFailure") && result.status !== "pass";
-      if (!keep) await teardown();
+      if (!result.paused) await teardown();
+    }
+    if (result.paused) {
+      ui.sidebar?.changeTab?.("chat", "primary");
+      const scene = this.#doc(Object.keys(this.setup.aliases).find(a => a.endsWith(".token")))?.parent;
+      if (scene && game.scenes.viewed?.id !== scene.id) await scene.view();
     }
     await saveResult(this.moduleId, result);
     return result;
@@ -311,7 +324,7 @@ export async function runTest(test, moduleId) {
   }
 }
 
-/** Runs tests one after another. Stops at the first failure when the "stop on failure" setting is on. */
+/** Runs tests one after another. A test that stopped at a failure (setup left in the world) ends the batch there. */
 export async function runTests(tests, moduleId) {
   const results = [];
   for (const test of tests) {
@@ -320,7 +333,8 @@ export async function runTests(tests, moduleId) {
     } catch (err) {
       results.push({ testId: test.id, name: test.name, moduleId, status: "error", error: err.message, steps: [] });
     }
-    if (results.at(-1).status !== "pass" && game.settings.get(MODULE_ID, "stopOnFailure")) break;
+    const last = results.at(-1);
+    if (last.paused || (last.status !== "pass" && game.settings.get(MODULE_ID, "pauseOnFailure"))) break;
   }
   return results;
 }

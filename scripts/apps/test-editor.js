@@ -11,9 +11,12 @@ import { serializeSuite } from "../suite.js";
 import { loadSuite, saveSuite } from "../store.js";
 import { buildSetup, teardown, currentRun } from "../fixtures.js";
 import { flattenPaths, completePath, valueHint } from "../paths.js";
-import { describeStep } from "../step-rules.js";
+import { describeStep, D20_TYPES, setDieResult, setAdvantage, setCritical } from "../step-rules.js";
 import { currentRecording, snapshotRun } from "../recorder.js";
-import { OPS, OP_LABELS, checkValue, recordedValue, toggleExpectation, pruneExpectations } from "../expect-rules.js";
+import { OPS, OP_LABELS, checkValue, getPath, recordedValue, toggleExpectation, pruneExpectations } from "../expect-rules.js";
+import {
+  ADDABLE, ROLL_TYPES, fieldsFor, newStep, setStepField, toggleInList, moveStep, addDie, removeDie, encodeItemRef
+} from "../step-forms.js";
 import { RecorderBar } from "./recorder-bar.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -64,6 +67,11 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       dxmtRun: TestEditor.#onRun,
       dxmtRemoveStep: TestEditor.#onRemoveStep,
       dxmtAddExpect: TestEditor.#onAddExpect,
+      dxmtToggleEdit: TestEditor.#onToggleEdit,
+      dxmtMoveStep: TestEditor.#onMoveStep,
+      dxmtAddStep: TestEditor.#onAddStep,
+      dxmtAddChange: TestEditor.#onAddChange,
+      dxmtRemoveChange: TestEditor.#onRemoveChange,
       dxmtRemoveExpect: TestEditor.#onRemoveExpect,
       dxmtClearSteps: TestEditor.#onClearSteps
     }
@@ -90,6 +98,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     this.saved = null;       // the test as it was loaded or last saved, to spot unsaved changes and outside edits
     this.busy = false;
     this.openChanges = new Set();   // step ids whose "values changed" list is unfolded, kept across re-renders
+    this.openEdit = new Set();      // step ids whose edit form is open
     this.runHook = Hooks.on("dxmtRunChanged", () => this.rendered && this.render());
     this.recHook = Hooks.on("dxmtRecordingChanged", rec => {
       // Re-render only when recording starts or stops, not on every recorded step.
@@ -164,15 +173,33 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         statuses: statuses.filter(s => !(fx.effects ?? []).includes(s.id)),
         token: fx.token, hasToken: !!fx.token
       })),
-      steps: (this.test.steps ?? []).map((s, i) => {
+      addOps: ADDABLE.map(op => ({ op, label: t(`StepOp.${op}`) })),
+      steps: await Promise.all((this.test.steps ?? []).map(async (s, i) => {
         const expects = this.test.expect?.[s.id] ?? [];
+        const editing = this.openEdit.has(s.id);
         const expected = new Set(expects.map(e => e.path));
+        const prev = this.test.steps[i - 1];
         return {
-          i, n: i + 1, kind: s.kind, text: describeStep(s),
-          rolls: (s.rolls ?? []).map(r => `${r.formula} = ${r.total ?? "?"} [${r.dice.map(d => d.results.map((v, j) => (d.dropped?.includes(j) ? `~${v}~` : v)).join(",")).join(" | ")}]`),
+          i, n: i + 1, kind: s.kind, text: describeStep(s), first: i === 0, last: i === this.test.steps.length - 1,
+          editing, form: editing ? await this.#stepForm(s) : null,
+          dieFaces: [4, 6, 8, 10, 12, 20, 100],
+          // Roll steps can be steered: the replay feeds in these dice, so editing them decides the outcome.
+          roll: s.op === "roll" ? {
+            d20: D20_TYPES.has(s.type), damage: s.type === "damage", random: !!s.random,
+            modes: [[0, "Normal"], [1, "Advantage"], [-1, "Disadvantage"]].map(([v, key]) => ({
+              v, label: t(`Roll.${key}`), selected: (s.advantageMode ?? 0) === v
+            })),
+            critical: s.critical ?? (prev?.op === "dialog" && prev.answer?.button === "critical"),
+            rolls: (s.rolls ?? []).map((r, ri) => ({
+              ri, formula: r.formula, total: r.total,
+              dice: r.dice.map((d, di) => ({
+                di, faces: d.faces, results: d.results.map((v, k) => ({ k, v, dropped: d.dropped?.includes(k) }))
+              }))
+            }))
+          } : null,
           answer: s.answer ? JSON.stringify(s.answer.values ?? {}) !== "{}" ? `${s.answer.button} ${JSON.stringify(s.answer.values)}` : s.answer.button : null,
           changes: Object.entries(s.changes ?? {}).map(([path, c]) => ({
-            path, checked: expected.has(path), from: shortValue(c.from), to: shortValue(c.to)
+            path, checked: expected.has(path), from: shortValue(c?.from), to: shortValue(c?.to)
           })),
           changeCount: Object.keys(s.changes ?? {}).length,
           changesOpen: this.openChanges.has(s.id),
@@ -185,7 +212,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             };
           })
         };
-      }),
+      })),
       recording: !!currentRecording(),
       problems: setupProblems(this.test.setup),
       pathListId: `${this.id}-paths`,
@@ -204,11 +231,12 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     html.addEventListener("change", ev => this.#onField(ev.target));
 
     // Path fields complete like an IDE: the shared datalist is refilled with the next segment on every keystroke.
+    const pathFields = "input[name=path], input[name=expPath], input[name=chgPath]";
     html.addEventListener("focusin", ev => {
-      if (ev.target.matches("input[name=path], input[name=expPath]")) this.#suggest(ev.target);
+      if (ev.target.matches(pathFields)) this.#suggest(ev.target);
     });
     html.addEventListener("input", ev => {
-      if (ev.target.matches("input[name=path], input[name=expPath]")) this.#suggest(ev.target);
+      if (ev.target.matches(pathFields)) this.#suggest(ev.target);
     });
     // <details> "toggle" doesn't bubble: listen in the capture phase to remember which change lists are open.
     html.addEventListener("toggle", ev => {
@@ -336,6 +364,76 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     return [...entries, ...flattenPaths({ step: record }, "", [], true)];
   }
 
+  /**
+   * The items a step can name on a fixture's actor: its own aliased items, then the items its source actor comes
+   * with (by id and name). Each with its activities ({id, type, name}).
+   */
+  async #itemsFor(alias) {
+    const fx = this.test.setup.fixtures.find(f => f.alias === alias);
+    if (!fx) return [];
+    const activities = data => Object.entries(data?.system?.activities ?? {})
+      .map(([id, a]) => ({ id, type: a.type, name: a.name || a.type }));
+    const out = [];
+    for (const item of fx.items ?? []) {
+      const data = await this.#sourceData(item.source);
+      out.push({ value: encodeItemRef({ alias: item.alias }), label: `${item.alias} (${data?.name ?? "?"})`, activities: activities(data) });
+    }
+    for (const item of (await this.#sourceData(fx.source))?.items ?? []) {
+      out.push({ value: encodeItemRef({ id: item._id, name: item.name }), label: item.name, activities: activities(item) });
+    }
+    return out;
+  }
+
+  /** Input descriptors for a step's edit form (see step-forms.js FIELDS). */
+  async #stepForm(step) {
+    const fixtures = this.test.setup.fixtures;
+    const option = (value, label, current) => ({ value, label, selected: String(current ?? "") === String(value) });
+    const actorOpts = cur => [option("", "—", cur), ...fixtures.map(f => option(f.alias, `${f.alias}${f.name ? ` (${f.name})` : ""}`, cur))];
+    const tokenAliases = fixtures.filter(f => f.token).map(f => f.alias);
+    const items = await this.#itemsFor(step.actor);
+    const itemValue = encodeItemRef(step.item);
+    const form = [];
+    for (const f of fieldsFor(step)) {
+      const value = getPath(step, f.key);
+      const field = { key: f.key, type: f.type, label: t(`StepField.${f.key}`), kind: "select", value };
+      switch (f.type) {
+        case "actor": field.options = actorOpts(value); break;
+        case "token": field.options = [option("", "—", value), ...tokenAliases.map(a => option(a, a, value))]; break;
+        case "tokens":
+          field.kind = "checks";
+          field.options = tokenAliases.map(a => ({ value: a, label: a, checked: (value ?? []).includes(a) }));
+          field.empty = !tokenAliases.length;
+          break;
+        case "item": {
+          field.options = [option("", "—", itemValue), ...items.map(i => option(i.value, i.label, itemValue))];
+          if (itemValue && !items.some(i => i.value === itemValue)) field.options.push(option(itemValue, `${step.item.alias ?? step.item.name} (?)`, itemValue));
+          break;
+        }
+        case "activity": {
+          const acts = items.find(i => i.value === itemValue)?.activities ?? [];
+          const cur = step.activity?.id ?? "";
+          field.options = [option("", "—", cur), ...acts.map(a => option(`${a.id}|${a.type}|${a.name}`, `${a.name} (${a.type})`, cur ? `${cur}|${step.activity.type}|${step.activity.name}` : ""))];
+          for (const o of field.options) o.selected = o.value.split("|")[0] === cur;
+          break;
+        }
+        case "rollType": field.options = ROLL_TYPES.map(r => option(r, t(`RollType.${r}`), value)); break;
+        case "skill": field.options = Object.entries(CONFIG.DND5E?.skills ?? {}).map(([k, s]) => option(k, game.i18n.localize(s.label), value)); break;
+        case "ability": field.options = Object.entries(CONFIG.DND5E?.abilities ?? {}).map(([k, a]) => option(k, game.i18n.localize(a.label), value)); break;
+        case "status": field.options = CONFIG.statusEffects.map(s => option(s.id, game.i18n.localize(s.name ?? s.id), value)); break;
+        case "slot": field.options = [option("", "—", value), ...SLOT_KEYS.map(k => option(k, k === "pact" ? t("Editor.Pact") : k.replace("spell", t("StepField.level") + " "), value))]; break;
+        case "number": field.kind = "number"; break;
+        case "bool": field.kind = "checkbox"; break;
+        case "changes":
+          field.kind = "changes";
+          field.rows = Object.entries(value ?? {}).map(([path, v], k) => ({ k, path, value: formatValue(v) }));
+          break;
+        default: field.kind = "text";
+      }
+      form.push(field);
+    }
+    return form;
+  }
+
   async #actorShape(fx) {
     if (!this.#blankCache.has(fx.type)) {
       // Defaults of a new actor of this type, plus every field of the system's schema: fields without a default
@@ -359,7 +457,13 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   async #suggest(input) {
     const isExpect = input.name === "expPath";
     const stepIndex = Number(input.closest("[data-step]")?.dataset.step);
-    const entries = isExpect ? await this.#expectEntries(stepIndex) : await this.#pathEntries(input);
+    let entries;
+    if (isExpect) entries = await this.#expectEntries(stepIndex);
+    else if (input.name === "chgPath") {
+      // A sheet-edit step's paths point into its actor's data.
+      const fx = this.test.setup.fixtures.find(f => f.alias === this.test.steps[stepIndex]?.actor);
+      entries = fx ? flattenPaths(await this.#actorShape(fx)) : [];
+    } else entries = await this.#pathEntries(input);
     const list = this.element.querySelector("datalist.dxmt-paths");
     if (!list || document.activeElement !== input) return;
     list.replaceChildren(...completePath(entries, input.value).map(e => {
@@ -369,8 +473,8 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       return option;
     }));
     // The value field shows what the path holds now (or, for an expectation, what the recording saw), as a hint.
-    const row = input.closest(isExpect ? "[data-exp]" : "[data-ov]");
-    const valueInput = row?.querySelector(isExpect ? "input[name=expValue]" : "input[name=value]");
+    const row = input.closest("[data-exp], [data-ov], [data-chg]");
+    const valueInput = row?.querySelector("input[name=expValue], input[name=value], input[name=chgValue]");
     const path = input.value.trim();
     const recorded = isExpect ? recordedValue(this.test.steps, stepIndex, path) : { known: false };
     const hit = recorded.known ? { leaf: true, value: recorded.value } : entries.find(e => e.path === path);
@@ -400,11 +504,45 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     return status === "unknown" ? t("Expect.Unknown") : t(status === "pass" ? "Expect.Pass" : "Expect.Fail", { value: seen });
   }
 
-  /** Expected-value fields: a tick on a changed value, or a path / check / value of an expectation row. */
+  /** Step fields: roll steering, a tick on a changed value, or a path / check / value of an expectation row. */
   #onExpectField(el) {
     const stepIndex = Number(el.closest("[data-step]").dataset.step);
     const step = this.test.steps?.[stepIndex];
     if (!step) return;
+    // Hand edits of a step's own fields (the edit form).
+    if (el.name === "stepField") {
+      if (el.dataset.type === "activity") {
+        const [id, type, ...name] = el.value.split("|");
+        setStepField(step, el.dataset.key, "activity", id, id ? { id, type, name: name.join("|") } : null);
+      } else {
+        setStepField(step, el.dataset.key, el.dataset.type, el.type === "checkbox" ? el.checked : el.value.trim());
+      }
+      return this.render();
+    }
+    if (el.name === "stepCheck") { toggleInList(step, el.dataset.key, el.value, el.checked); return this.render(); }
+    if (el.name === "chgPath" || el.name === "chgValue") {
+      const entries = Object.entries(step.values ?? {});
+      const row = entries[Number(el.closest("[data-chg]").dataset.chg)];
+      if (!row) return;
+      if (el.name === "chgPath") row[0] = el.value.trim();
+      else row[1] = parseValue(el.value);
+      step.values = Object.fromEntries(entries);
+      // A finished path (change fires on leaving the field) updates the step's summary; values don't need it.
+      return el.name === "chgPath" ? this.render() : this.#markDirty();
+    }
+    if (el.name === "rollAddDie") { addDie(step, el.value); return this.render(); }
+    if (el.name === "rollDie") {
+      const [r, d, k] = ["r", "d", "k"].map(x => Number(el.dataset[x]));
+      if (el.value.trim() === "") removeDie(step, r, d, k);       // an emptied box removes that die
+      else setDieResult(step, r, d, k, el.value);
+      return this.render();
+    }
+    if (el.name === "rollMode") { setAdvantage(step, Number(el.value)); return this.render(); }
+    if (el.name === "rollCritical") { setCritical(step, el.checked); return this.render(); }
+    if (el.name === "rollRandom") {
+      if (el.checked) step.random = true; else delete step.random;
+      return this.render();
+    }
     if (el.name === "expectChange") {
       this.test.expect = toggleExpectation(this.test.expect, step.id, el.dataset.path, step.changes?.[el.dataset.path]?.to ?? null);
       this.openChanges.add(step.id);
@@ -532,6 +670,48 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   static #onRemoveStep(event, target) {
     this.test.steps.splice(Number(target.closest("[data-step]").dataset.step), 1);
     this.test.expect = pruneExpectations(this.test.expect, this.test.steps);
+    this.render();
+  }
+
+  static #onToggleEdit(event, target) {
+    const id = this.test.steps[Number(target.closest("[data-step]").dataset.step)]?.id;
+    if (!id) return;
+    if (this.openEdit.has(id)) this.openEdit.delete(id); else this.openEdit.add(id);
+    this.render();
+  }
+
+  static #onMoveStep(event, target) {
+    moveStep(this.test.steps, Number(target.closest("[data-step]").dataset.step), Number(target.dataset.dir));
+    this.render();
+  }
+
+  /** Adds a step of the picked type at the end, with its form open. */
+  static #onAddStep(event, target) {
+    const op = target.closest(".dxmt-add-step")?.querySelector("select[name=addOp]")?.value;
+    if (!op) return;
+    const fixtures = this.test.setup.fixtures;
+    const step = newStep(op, foundry.utils.randomID(8), {
+      actor: fixtures[0]?.alias ?? null, token: fixtures.find(f => f.token)?.alias ?? null
+    });
+    this.test.steps.push(step);
+    this.openEdit.add(step.id);
+    this.render();
+  }
+
+  static #onAddChange(event, target) {
+    const step = this.test.steps[Number(target.closest("[data-step]").dataset.step)];
+    step.values ??= {};
+    let n = 1;
+    while (`new.path${n}` in step.values) n++;
+    step.values[`new.path${n}`] = null;
+    this.render();
+  }
+
+  static #onRemoveChange(event, target) {
+    const step = this.test.steps[Number(target.closest("[data-step]").dataset.step)];
+    const entries = Object.entries(step.values ?? {});
+    entries.splice(Number(target.closest("[data-chg]").dataset.chg), 1);
+    step.values = Object.fromEntries(entries);
     this.render();
   }
 

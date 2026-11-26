@@ -3,6 +3,7 @@ import { checkValue, getPath } from "./expect-rules.js";
 
 /** A roll step's recorded dice, in the order they were rolled: [{faces, result}] (dropped dice included). */
 export function diceQueue(step) {
+  if (step?.random) return [];      // the GM chose real random dice for this roll
   return (step?.rolls ?? []).flatMap(r => (r.dice ?? []).flatMap(d => d.results.map(result => ({ faces: d.faces, result }))));
 }
 
@@ -47,7 +48,7 @@ export function stepStatus({ error, skipped, checks = [], missing }) {
   return "pass";
 }
 
-/** A test's status from its steps: any error or failure makes it fail. */
+/** A test's status from its steps: any error or failure makes it fail ("notrun" steps after a stop don't count). */
 export function testStatus(steps) {
   if (steps.some(s => s.status === "error")) return "error";
   return steps.some(s => s.status === "fail") ? "fail" : "pass";

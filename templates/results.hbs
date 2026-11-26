@@ -1,6 +1,14 @@
 <section class="dxmt-results-body">
   {{#if running}}<p class="dxmt-results-progress"><i class="fa-solid fa-spinner fa-spin"></i> {{progress}}</p>{{/if}}
   {{#if summary}}<p class="dxmt-results-summary">{{summary}}</p>{{/if}}
+  {{#if stopped}}
+  <div class="dxmt-banner dxmt-stopped">
+    <p><i class="fa-solid fa-circle-pause"></i> {{stopped.text}}<br>
+      {{#each stopped.actors}}<a class="content-link" draggable="true" data-link data-uuid="{{uuid}}" data-type="Actor"><i class="fa-solid fa-user"></i> {{name}} <code>{{alias}}</code></a> {{/each}}
+    </p>
+    <button type="button" data-action="dxmtTeardown"><i class="fa-solid fa-broom"></i> {{localize "DXMT.Setup.Teardown"}}</button>
+  </div>
+  {{/if}}
   {{#each tests}}
   <details class="dxmt-result dxmt-{{status}}" {{#if open}}open{{/if}}>
     <summary><i class="fa-solid {{icon}}"></i> <strong>{{name}}</strong> <span class="dxmt-count">{{duration}}</span></summary>

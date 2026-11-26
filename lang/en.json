@@ -43,6 +43,12 @@
       "RemoveStep": "Remove this step",
       "ClearSteps": "Remove all steps",
       "ClearStepsConfirm": "Remove all {count} steps of this test? (Nothing is saved until you press Save.)",
+      "EditStep": "Edit this step",
+      "MoveUp": "Move up",
+      "MoveDown": "Move down",
+      "AddStep": "Add step",
+      "AddChange": "Add a value",
+      "NoTokens": "No actor has a token on the test scene.",
       "Changes": "{count} values changed",
       "ChangesHint": "Values of the test's actors that changed after this step"
     },
@@ -53,6 +59,81 @@
       "Pass": "Holds for the recording (it saw {value})",
       "Fail": "Doesn't hold for the recording (it saw {value})",
       "Unknown": "The recording didn't see this value change, so it can't tell yet. The run will check it."
+    },
+    "Data": {
+      "Menu": "Show data (JSON)",
+      "Title": "Data: {name}",
+      "Copy": "Copy the JSON shown",
+      "Copied": "Copied to the clipboard.",
+      "Nothing": "(nothing at this path)",
+      "PathPlaceholder": "Path, such as system.attributes.hp",
+      "View": {
+        "all": "Everything",
+        "system": "Values (with derived ones)",
+        "source": "Stored values",
+        "flags": "Flags",
+        "effects": "Effects",
+        "items": "Items"
+      }
+    },
+    "StepOp": {
+      "useActivity": "Use an item or spell",
+      "roll": "Roll",
+      "target": "Target",
+      "move": "Move a token",
+      "update": "Change values",
+      "effect": "Condition on / off",
+      "deleteItem": "Remove an item",
+      "dialog": "Answer a dialog",
+      "chat": "Chat message appears",
+      "checkpoint": "Checkpoint",
+      "wait": "Wait"
+    },
+    "StepField": {
+      "actor": "Actor",
+      "item": "Item",
+      "activity": "Activity",
+      "targets": "Targets",
+      "usage.spell.slot": "Spell slot",
+      "level": "Level",
+      "type": "Roll",
+      "skill": "Skill",
+      "ability": "Ability",
+      "tool": "Tool",
+      "token": "Token",
+      "x": "x (squares)",
+      "y": "y (squares)",
+      "changes": "Values",
+      "status": "Condition",
+      "active": "On",
+      "app": "Dialog class",
+      "title": "Title",
+      "answer.button": "Button",
+      "speaker": "Speaker",
+      "messageType": "Message type",
+      "rollType": "Roll type",
+      "label": "Label",
+      "ms": "Milliseconds"
+    },
+    "RollType": {
+      "attack": "Attack",
+      "damage": "Damage",
+      "skill": "Skill check",
+      "abilityCheck": "Ability check",
+      "savingThrow": "Saving throw",
+      "tool": "Tool check",
+      "concentration": "Concentration",
+      "deathSave": "Death save"
+    },
+    "Roll": {
+      "Normal": "Normal",
+      "Advantage": "Advantage",
+      "Disadvantage": "Disadvantage",
+      "Critical": "Critical",
+      "Random": "Random",
+      "Die": "die",
+      "AddDieHint": "Add a die with a set result. Empty a die's box to remove it.",
+      "RandomHint": "Roll real random dice here instead of the ones set for this step"
     },
     "Run": {
       "Button": "Run",
@@ -69,6 +150,7 @@
       "Progress": "Running… {done} of {total} done",
       "Summary": "{passed} passed · {failed} failed",
       "Actual": "got",
+      "Stopped": "Stopped at step {step} of \"{name}\". Everything is left as it was at that moment: open the actors, look at the chat and the scene, then tear down.",
       "None": "No results yet.",
       "Last": {
         "pass": "Passed ({date})",
@@ -77,8 +159,7 @@
       }
     },
     "Settings": {
-      "KeepOnFailure": { "Name": "Keep the setup after a failed run", "Hint": "Leave a failed test's actors, scene and chat in the world so you can look at them. Tear them down from the Module Tester window." },
-      "StopOnFailure": { "Name": "Stop a folder run at the first failure", "Hint": "When running several tests, stop after the first one that doesn't pass." }
+      "PauseOnFailure": { "Name": "Stop at the first failure", "Hint": "When a step fails, stop right there and leave everything as it is at that moment (actors, tokens, chat), so you can look around. Tear down from the results or Module Tester window when you're done. Off: every step runs, the setup is always torn down, and a folder run carries on." }
     },
     "Recorder": {
       "Title": "Recording",
