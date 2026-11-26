@@ -16,6 +16,34 @@ let active = null;
 
 export const currentRecording = () => active;
 
+/**
+ * The watched state of a built setup: each fixture actor as {system, statuses, effects, items}, keyed by alias.
+ * Items are keyed by their alias, else by a slug of their name. This is the shape expectation paths point into.
+ */
+export function snapshotRun(run) {
+  const alias = reverseAliases(run.aliases);
+  const snap = {};
+  for (const [name, uuid] of Object.entries(run.aliases)) {
+    if (name.includes(".")) continue;
+    const actor = fromUuidSync(uuid);
+    if (!actor) continue;
+    const items = {};
+    const used = [];
+    for (const item of actor.items) {
+      const key = alias.get(item.uuid)?.split(".").pop() ?? uniqueAlias(slug(item.name), used);
+      used.push(key);
+      items[key] = plainData(item.system);
+    }
+    snap[name] = {
+      system: plainData(actor.system),
+      statuses: [...actor.statuses].sort(),
+      effects: actor.effects.map(e => e.name).sort(),
+      items
+    };
+  }
+  return snap;
+}
+
 export class Recording {
   constructor(test, moduleId) {
     this.test = test;
@@ -111,28 +139,8 @@ export class Recording {
     this.timer = setTimeout(() => (this.dialogs.size ? this.#touch() : this.#closeBurst()), SETTLE);
   }
 
-  /** Fixture actors (and their items) as plain data, keyed by alias. */
   #takeSnapshot() {
-    const snap = {};
-    for (const [alias, uuid] of Object.entries(this.run.aliases)) {
-      if (alias.includes(".")) continue;
-      const actor = fromUuidSync(uuid);
-      if (!actor) continue;
-      const items = {};
-      const used = [];
-      for (const item of actor.items) {
-        const key = this.#aliasOf(item)?.split(".").pop() ?? uniqueAlias(slug(item.name), used);
-        used.push(key);
-        items[key] = plainData(item.system);
-      }
-      snap[alias] = {
-        system: plainData(actor.system),
-        statuses: [...actor.statuses].sort(),
-        effects: actor.effects.map(e => e.name).sort(),
-        items
-      };
-    }
-    return snap;
+    return snapshotRun(this.run);
   }
 
   #closeBurst() {

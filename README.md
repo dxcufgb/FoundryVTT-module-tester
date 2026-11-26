@@ -12,7 +12,7 @@ Test your Foundry modules by playing them. Record a test in a live world, set th
 
 **Foundry VTT:** v13 · **System:** any (dnd5e adds activities, spell slots and rolls)
 
-> Early development: the suite window, its folder tree, test setups and recording work. Expected values and running follow.
+> Early development: the suite window, its folder tree, test setups, recording and expected values work. Running tests follows.
 
 ## Installation
 
@@ -40,6 +40,11 @@ https://github.com/dxcufgb/FoundryVTT-module-tester/releases/latest/download/mod
   - **observations:** dialogs (with the button you pressed and the form's values) and chat messages
   
   After each burst of activity (an attack with its dialog, rolls and chat), the values of the test's actors that changed are stored on the burst's last step, such as `pc1.system.spells.spell1.value: 2 → 1`. Sheet edits made *during* an attack or spell count as its consequences, not as separate steps. Stopping adds the steps to the editor, where **Save** keeps them. Chat messages and templates made while the setup is in the world are deleted with it on teardown.
+- **Expected values:** in the Steps list, unfold a step's changed values and tick the ones the test should check after that step. Or press the check button on any step, checkpoints included, and enter your own:
+  - **paths** into the test's actors (`pc1.system.attributes.ac.value`, `pc1.statuses`, `pc1.items.shield.uses.spent`), or into the step's own record (`step.rolls.0.total`, `step.answer.button`, `step.text` for chat). Path fields autocomplete from the setup, the live actors when the setup is built, and everything the recording saw change.
+  - **checks:** = ≠ > ≥ < ≤, contains (lists, text), matches (a regular expression), exists, absent.
+  
+  Each expected value shows ✓ or ✗ for what the recording saw at that step, or ? when the recording never saw that value change; the run will check it then.
 - **A suite per module:** a module's tests live in `modules/<module-id>/tests/dxmt-suite.json`, saved on every change. The file is written with sorted keys, so a git diff only shows real changes. If the file changed since the window loaded it (another GM, or a `git pull`), the save is refused and the newest version is loaded instead.
 
 ## Settings
@@ -59,7 +64,7 @@ api.currentRun();                                          // the setup in the w
 await api.teardown();                                      // delete everything it made
 ```
 
-Suite file shape: `folders` are `{id, name, parent}` and `tests` are `{id, name, folder, setup, steps, expect}`. A `parent` or `folder` of `null` means the top level. A folder export is `{kind: "dxmt-folder", schema, folders, tests}`. A test's `setup.fixtures` holds one entry per actor: `{alias, type, name, source, overrides, items, spellSlots, effects, token}`. `source` is `{kind: "blank"}`, `{kind: "uuid", uuid, label}` or `{kind: "data", data, label}`. A test's `steps` are `{id, kind, op, …, changes}`. `kind` is `action`, `observation` or `checkpoint`, and `changes` is `{path: {from, to}}`. Each `op` is described at the top of `scripts/step-rules.js`.
+Suite file shape: `folders` are `{id, name, parent}` and `tests` are `{id, name, folder, setup, steps, expect}`. A `parent` or `folder` of `null` means the top level. A folder export is `{kind: "dxmt-folder", schema, folders, tests}`. A test's `setup.fixtures` holds one entry per actor: `{alias, type, name, source, overrides, items, spellSlots, effects, token}`. `source` is `{kind: "blank"}`, `{kind: "uuid", uuid, label}` or `{kind: "data", data, label}`. A test's `steps` are `{id, kind, op, …, changes}`. `kind` is `action`, `observation` or `checkpoint`, and `changes` is `{path: {from, to}}`. Each `op` is described at the top of `scripts/step-rules.js`. A test's `expect` is `{[stepId]: [{path, op, value}]}`, with `op` one of `eq ne gt gte lt lte contains matches exists absent`.
 
 Hooks fired by the module: `dxmtRunChanged(run|null)` after a build or teardown, `dxmtSuiteChanged(moduleId)` after a test is saved, and `dxmtRecordingChanged(recording|null)` while recording.
 

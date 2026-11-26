@@ -46,6 +46,14 @@
       "Changes": "{count} values changed",
       "ChangesHint": "Values of the test's actors that changed after this step"
     },
+    "Expect": {
+      "Add": "Add an expected value for this step",
+      "Remove": "Remove this expected value",
+      "Tick": "Expect this value after this step",
+      "Pass": "Holds for the recording (it saw {value})",
+      "Fail": "Doesn't hold for the recording (it saw {value})",
+      "Unknown": "The recording didn't see this value change, so it can't tell yet. The run will check it."
+    },
     "Recorder": {
       "Title": "Recording",
       "Recording": "Recording",

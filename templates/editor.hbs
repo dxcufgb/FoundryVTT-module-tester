@@ -136,14 +136,28 @@
         <span class="dxmt-step-n">{{n}}</span>
         <span class="dxmt-step-text">{{text}}</span>
         {{#if changeCount}}<span class="dxmt-count" data-tooltip="DXMT.Editor.ChangesHint">Δ{{changeCount}}</span>{{/if}}
+        <a data-action="dxmtAddExpect" data-tooltip="DXMT.Expect.Add"><i class="fa-solid fa-square-check"></i></a>
         <a data-action="dxmtRemoveStep" data-tooltip="DXMT.Editor.RemoveStep"><i class="fa-solid fa-xmark"></i></a>
       </div>
       {{#each rolls}}<div class="dxmt-step-detail"><i class="fa-solid fa-dice-d20"></i> <code>{{this}}</code></div>{{/each}}
       {{#if answer}}<div class="dxmt-step-detail"><i class="fa-solid fa-reply"></i> {{answer}}</div>{{/if}}
+      {{#if expects.length}}
+      <div class="dxmt-expects">
+        {{#each expects}}
+        <div class="dxmt-expect" data-exp="{{k}}">
+          <i class="dxmt-exp-status dxmt-{{status}}" data-tooltip="{{tooltip}}"></i>
+          <input type="text" name="expPath" value="{{path}}" list="{{@root.pathListId}}" autocomplete="off" spellcheck="false" placeholder="pc1.system.attributes.hp.value">
+          <select name="expOp">{{#each ops}}<option value="{{op}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+          {{#if needsValue}}<input type="text" name="expValue" value="{{value}}" placeholder="{{localize "DXMT.Editor.ValuePlaceholder"}}">{{/if}}
+          <a data-action="dxmtRemoveExpect" data-tooltip="DXMT.Expect.Remove"><i class="fa-solid fa-xmark"></i></a>
+        </div>
+        {{/each}}
+      </div>
+      {{/if}}
       {{#if changeCount}}
-      <details class="dxmt-step-changes">
+      <details class="dxmt-step-changes" {{#if changesOpen}}open{{/if}}>
         <summary>{{localize "DXMT.Editor.Changes" count=changeCount}}</summary>
-        <ul>{{#each changes}}<li><code>{{path}}</code>: {{from}} → <strong>{{to}}</strong></li>{{/each}}</ul>
+        <ul>{{#each changes}}<li><label><input type="checkbox" name="expectChange" data-path="{{path}}" {{#if checked}}checked{{/if}} data-tooltip="DXMT.Expect.Tick"> <code>{{path}}</code>: {{from}} → <strong>{{to}}</strong></label></li>{{/each}}</ul>
       </details>
       {{/if}}
     </li>

@@ -11,6 +11,7 @@ import {
 } from "../scripts/fixture-rules.js";
 import { flattenPaths, completePath, valueHint } from "../scripts/paths.js";
 import { plainData, snapshotDiff, reverseAliases, rollRecord, cleanChanges, describeStep } from "../scripts/step-rules.js";
+import { checkValue, getPath, recordedValue, toggleExpectation, pruneExpectations } from "../scripts/expect-rules.js";
 
 assert.equal(suiteDir("dxcufgbs-quest-log"), "modules/dxcufgbs-quest-log/tests");
 assert.deepEqual(emptySuite("m"), { schema: 1, module: "m", revision: 0, folders: [], tests: [] });
@@ -179,6 +180,8 @@ assert.ok(entries.some(e => e.path === "system.abilities.dex.value" && e.value =
 assert.ok(entries.some(e => e.path === "system.abilities" && !e.leaf));
 assert.ok(entries.some(e => e.path === "items" && e.leaf));                       // arrays are leaves
 assert.ok(!entries.some(e => e.path.startsWith("items.")));
+const withArrays = flattenPaths({ rolls: [{ total: 23 }] }, "", [], true);
+assert.deepEqual(withArrays.map(e => [e.path, e.leaf]), [["rolls", false], ["rolls.0", false], ["rolls.0.total", true]]);
 const paths = typed => completePath(entries, typed).map(e => e.path);
 assert.deepEqual(paths(""), ["flags", "items", "name", "system"]);               // first segment
 assert.deepEqual(paths("sys"), ["system"]);
@@ -238,3 +241,46 @@ assert.equal(describeStep({ op: "dialog", title: "Check", answer: { button: "adv
 assert.equal(describeStep({ op: "checkpoint" }), "checkpoint");
 
 console.log("step rules: all checks passed");
+
+// ---- Expectation rules
+assert.ok(checkValue(16, "eq", 16));
+assert.ok(checkValue("16", "eq", 16));                            // a formula field holding "16" equals 16
+assert.ok(!checkValue(16, "eq", 17));
+assert.ok(checkValue(["prone", "shield"], "eq", ["prone", "shield"]));
+assert.ok(checkValue(16, "ne", 15));
+assert.ok(checkValue(15, "gt", 10) && checkValue(10, "gte", 10) && checkValue(3, "lt", 4) && checkValue(4, "lte", 4));
+assert.ok(!checkValue("abc", "gt", 1));
+assert.ok(checkValue(["Prone", "Shield"], "contains", "Shield"));
+assert.ok(!checkValue(["Prone"], "contains", "Shield"));
+assert.ok(checkValue("Attack hits", "contains", "hits"));
+assert.ok(checkValue({ shield: {} }, "contains", "shield"));
+assert.ok(checkValue("Scimitar - Attack Roll", "matches", "^Scim"));
+assert.ok(!checkValue("x", "matches", "("));                      // a broken regex fails, never throws
+assert.ok(checkValue(0, "exists") && !checkValue(null, "exists") && checkValue(undefined, "absent"));
+assert.ok(!checkValue(1, "bogus", 1));
+
+assert.equal(getPath({ rolls: [{ total: 23 }] }, "rolls.0.total"), 23);
+assert.equal(getPath({ a: null }, "a.b"), undefined);
+
+const recSteps = [
+  { id: "s1", op: "target" },
+  { id: "s2", op: "roll", rolls: [{ total: 23 }], changes: { "pc1.system.attributes.hp.value": { from: 10, to: 4 } } },
+  { id: "s3", op: "chat", text: "hit" },
+  { id: "s4", op: "useActivity", changes: { "pc1.system.attributes.hp.value": { from: 4, to: 0 } } }
+];
+assert.deepEqual(recordedValue(recSteps, 0, "pc1.system.attributes.hp.value"), { known: false });
+assert.deepEqual(recordedValue(recSteps, 2, "pc1.system.attributes.hp.value"), { known: true, value: 4 });
+assert.deepEqual(recordedValue(recSteps, 3, "pc1.system.attributes.hp.value"), { known: true, value: 0 });
+assert.deepEqual(recordedValue(recSteps, 1, "step.rolls.0.total"), { known: true, value: 23 });
+assert.deepEqual(recordedValue(recSteps, 2, "step.text"), { known: true, value: "hit" });
+assert.deepEqual(recordedValue(recSteps, 2, "step.nope"), { known: false });
+
+let ex = toggleExpectation({}, "s2", "pc1.hp", 4);
+assert.deepEqual(ex, { s2: [{ path: "pc1.hp", op: "eq", value: 4 }] });
+ex = toggleExpectation(ex, "s2", "pc1.ac", 15);
+assert.equal(ex.s2.length, 2);
+ex = toggleExpectation(toggleExpectation(ex, "s2", "pc1.hp"), "s2", "pc1.ac");
+assert.deepEqual(ex, {});                                        // an emptied step disappears
+assert.deepEqual(pruneExpectations({ s2: [{ path: "a" }], gone: [{ path: "b" }], s3: [] }, recSteps), { s2: [{ path: "a" }] });
+
+console.log("expectation rules: all checks passed");

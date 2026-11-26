@@ -38,7 +38,12 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
   document's uuid, written as each one is made; teardown deletes newest first and views `previousScene` again.
 - `scripts/step-rules.js` – pure step rules: the step shapes (header comment), `plainData` (JSON-safe copy of live
   DataModels, derived values included), `snapshotDiff`, `reverseAliases`, `rollRecord`, `cleanChanges`, `describeStep`.
-- `scripts/recorder.js` – `Recording`: hooks → steps. Bursts close after `SETTLE` ms with no events and no tracked
+- `scripts/expect-rules.js` – pure expected-value rules: `OPS`, `checkValue` (numbers compare as numbers, so "16"
+  equals 16; a broken regex fails, never throws), `getPath` (numeric segments index arrays), `recordedValue` (the
+  latest recorded change up to a step, or the step's own record for `step.…`), `toggleExpectation`,
+  `pruneExpectations`. M5's runner checks with the same `checkValue` against `snapshotRun`.
+- `scripts/recorder.js` – `snapshotRun(run)`: the watched state, keyed by alias; expected-value paths point into
+  it (shared by the recorder, the editor's suggestions and M5's runner). `Recording`: hooks → steps. Bursts close after `SETTLE` ms with no events and no tracked
   dialog open; then fixture actors are snapshotted and the diff goes on the burst's last step. dnd5e sources:
   `dnd5e.preUseActivity` opens a use step, `dnd5e.postUseActivity` fills its final `usage`;
   `dnd5e.postRollConfiguration` (fires for every BasicRoll, `config.hookNames[0]` is the roll type) gives the Roll
@@ -73,6 +78,8 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
 - The file is written by `serializeSuite` only: sorted keys, two-space indent, trailing newline.
 - Every save re-reads the file and refuses when its `revision` moved (`isStale`); a save writes revision + 1.
 - Run results never go into the suite file, so running tests doesn't dirty the tested module's repo.
+- `test.expect` is keyed by step id; removing steps prunes it (`pruneExpectations`). Expected values edit in place
+  (`#refreshExpectRow`), so typing never re-renders; only a check-type change or a tick re-renders.
 - Tests name documents by fixture alias (`pc1`, `npc1`, `pc1.shield`, `pc1.token`), never by document id.
 - Compendium sources are referenced by uuid and read on every run; world sources are copied (through `cleanDocData`)
   into the test, so a test never depends on world documents.

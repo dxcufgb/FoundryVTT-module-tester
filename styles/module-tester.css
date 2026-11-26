@@ -77,7 +77,20 @@
 .dxmt-step-text { flex: 1; min-width: 0; }
 .dxmt-step-detail { margin-left: 2.1rem; font-size: 0.85em; opacity: 0.85; }
 .dxmt-step-changes { margin-left: 2.1rem; font-size: 0.85em; }
-.dxmt-step-changes ul { margin: 0.2rem 0; padding-left: 1rem; max-height: 12rem; overflow-y: auto; }
+.dxmt-step-changes ul { list-style: none; margin: 0.2rem 0; padding-left: 0.4rem; max-height: 12rem; overflow-y: auto; }
+
+.dxmt-step-changes label { display: flex; gap: 0.35rem; align-items: center; cursor: pointer; }
+.dxmt-step-changes input[type=checkbox] { margin: 0; flex: 0 0 auto; }
+.dxmt-expects { margin: 0.2rem 0 0.2rem 2.1rem; }
+.dxmt-expect { display: flex; gap: 0.35rem; align-items: center; margin: 0.15rem 0; }
+.dxmt-expect input[name=expPath] { flex: 3; font-family: monospace; }
+.dxmt-expect select { flex: 0 0 6.5rem; width: 6.5rem; }
+.dxmt-expect input[name=expValue] { flex: 2; font-family: monospace; }
+.dxmt-exp-status { width: 1rem; text-align: center; font-style: normal; }
+.dxmt-exp-status::before { font-family: "Font Awesome 6 Pro", "Font Awesome 6 Free"; font-weight: 900; }
+.dxmt-exp-status.dxmt-pass::before { content: "\f00c"; color: var(--color-level-success, #3a8f3a); }
+.dxmt-exp-status.dxmt-fail::before { content: "\f00d"; color: var(--color-level-error, #c33); }
+.dxmt-exp-status.dxmt-unknown::before { content: "\3f"; opacity: 0.6; }
 
 /* Recording bar */
 .dxmt-recorder .window-content { padding: 0.4rem 0.6rem; }

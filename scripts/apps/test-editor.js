@@ -12,11 +12,19 @@ import { loadSuite, saveSuite } from "../store.js";
 import { buildSetup, teardown, currentRun } from "../fixtures.js";
 import { flattenPaths, completePath, valueHint } from "../paths.js";
 import { describeStep } from "../step-rules.js";
-import { currentRecording } from "../recorder.js";
+import { currentRecording, snapshotRun } from "../recorder.js";
+import { OPS, OP_LABELS, checkValue, recordedValue, toggleExpectation, pruneExpectations } from "../expect-rules.js";
 import { RecorderBar } from "./recorder-bar.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const TextEditor = () => foundry.applications.ux.TextEditor.implementation;
+
+/** A changed value for the steps list: short arrays in full (["Prone","Shield"]), everything else as a hint. */
+function shortValue(value) {
+  if (!Array.isArray(value)) return valueHint({ leaf: true, value });
+  const text = JSON.stringify(value);
+  return text.length > 60 ? `${text.slice(0, 59)}…` : text;
+}
 
 /** A drop's document: {documentName, uuid, doc}, or null. */
 async function droppedDoc(event) {
@@ -54,6 +62,8 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       dxmtTeardown: TestEditor.#onTeardown,
       dxmtRecord: TestEditor.#onRecord,
       dxmtRemoveStep: TestEditor.#onRemoveStep,
+      dxmtAddExpect: TestEditor.#onAddExpect,
+      dxmtRemoveExpect: TestEditor.#onRemoveExpect,
       dxmtClearSteps: TestEditor.#onClearSteps
     }
   };
@@ -78,6 +88,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     this.test = null;        // working copy
     this.saved = null;       // the test as it was loaded or last saved, to spot unsaved changes and outside edits
     this.busy = false;
+    this.openChanges = new Set();   // step ids whose "values changed" list is unfolded, kept across re-renders
     this.runHook = Hooks.on("dxmtRunChanged", () => this.rendered && this.render());
     this.recHook = Hooks.on("dxmtRecordingChanged", rec => {
       // Re-render only when recording starts or stops, not on every recorded step.
@@ -109,6 +120,8 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       if (!test) throw new Error(t("Editor.Missing"));
       test.setup ??= { fixtures: [] };
       test.setup.fixtures ??= [];
+      test.steps ??= [];
+      test.expect ??= {};
       this.test = structuredClone(test);
       this.saved = structuredClone(test);
     }
@@ -150,13 +163,28 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         statuses: statuses.filter(s => !(fx.effects ?? []).includes(s.id)),
         token: fx.token, hasToken: !!fx.token
       })),
-      steps: (this.test.steps ?? []).map((s, i) => ({
-        i, n: i + 1, kind: s.kind, text: describeStep(s),
-        rolls: (s.rolls ?? []).map(r => `${r.formula} = ${r.total ?? "?"} [${r.dice.map(d => d.results.map((v, j) => (d.dropped?.includes(j) ? `~${v}~` : v)).join(",")).join(" | ")}]`),
-        answer: s.answer ? JSON.stringify(s.answer.values ?? {}) !== "{}" ? `${s.answer.button} ${JSON.stringify(s.answer.values)}` : s.answer.button : null,
-        changes: Object.entries(s.changes ?? {}).map(([path, c]) => ({ path, from: valueHint({ leaf: true, value: c.from }), to: valueHint({ leaf: true, value: c.to }) })),
-        changeCount: Object.keys(s.changes ?? {}).length
-      })),
+      steps: (this.test.steps ?? []).map((s, i) => {
+        const expects = this.test.expect?.[s.id] ?? [];
+        const expected = new Set(expects.map(e => e.path));
+        return {
+          i, n: i + 1, kind: s.kind, text: describeStep(s),
+          rolls: (s.rolls ?? []).map(r => `${r.formula} = ${r.total ?? "?"} [${r.dice.map(d => d.results.map((v, j) => (d.dropped?.includes(j) ? `~${v}~` : v)).join(",")).join(" | ")}]`),
+          answer: s.answer ? JSON.stringify(s.answer.values ?? {}) !== "{}" ? `${s.answer.button} ${JSON.stringify(s.answer.values)}` : s.answer.button : null,
+          changes: Object.entries(s.changes ?? {}).map(([path, c]) => ({
+            path, checked: expected.has(path), from: shortValue(c.from), to: shortValue(c.to)
+          })),
+          changeCount: Object.keys(s.changes ?? {}).length,
+          changesOpen: this.openChanges.has(s.id),
+          expects: expects.map((e, k) => {
+            const { status, seen } = this.#expectStatus(i, e);
+            return {
+              k, path: e.path, value: formatValue(e.value), needsValue: !["exists", "absent"].includes(e.op),
+              ops: OPS.map(op => ({ op, label: OP_LABELS[op], selected: op === e.op })),
+              status, tooltip: this.#statusTooltip(status, seen)
+            };
+          })
+        };
+      }),
       recording: !!currentRecording(),
       problems: setupProblems(this.test.setup),
       pathListId: `${this.id}-paths`,
@@ -176,11 +204,18 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
     // Path fields complete like an IDE: the shared datalist is refilled with the next segment on every keystroke.
     html.addEventListener("focusin", ev => {
-      if (ev.target.matches("input[name=path]")) this.#suggest(ev.target);
+      if (ev.target.matches("input[name=path], input[name=expPath]")) this.#suggest(ev.target);
     });
     html.addEventListener("input", ev => {
-      if (ev.target.matches("input[name=path]")) this.#suggest(ev.target);
+      if (ev.target.matches("input[name=path], input[name=expPath]")) this.#suggest(ev.target);
     });
+    // <details> "toggle" doesn't bubble: listen in the capture phase to remember which change lists are open.
+    html.addEventListener("toggle", ev => {
+      const id = ev.target.closest?.("[data-step]") && this.test.steps?.[Number(ev.target.closest("[data-step]").dataset.step)]?.id;
+      if (!id || !ev.target.matches("details.dxmt-step-changes")) return;
+      if (ev.target.open) this.openChanges.add(id);
+      else this.openChanges.delete(id);
+    }, true);
 
     // Drops: an actor on a fixture sets where it comes from; an item adds it; an actor on empty space adds a fixture.
     html.addEventListener("dragover", ev => ev.preventDefault());
@@ -218,6 +253,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Reads one changed input into the working copy. data-fx / data-item / data-ov locate it, name is the path. */
   #onField(el) {
+    if (el.name && el.closest("[data-step]")) return this.#onExpectField(el);
     if (!el.name || !el.closest("[data-fx]")) return;
     const fx = this.test.setup.fixtures[Number(el.closest("[data-fx]").dataset.fx)];
     if (!fx) return;
@@ -258,19 +294,48 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   #docCache = new Map();
   #blankCache = new Map();
 
+  async #sourceData(source) {
+    if (!source || source.kind === "blank") return null;
+    if (source.kind === "data") return source.data;
+    if (!this.#docCache.has(source.uuid)) this.#docCache.set(source.uuid, (await fromUuid(source.uuid))?.toObject() ?? null);
+    return this.#docCache.get(source.uuid);
+  }
+
   /** The data an override path field points into: the item's data, or the actor's (defaults + source + module flags). */
   async #pathEntries(input) {
     const fx = this.test.setup.fixtures[Number(input.closest("[data-fx]")?.dataset.fx)];
     if (!fx) return [];
     const itemEl = input.closest("[data-item]");
-    const sourceData = async source => {
-      if (!source || source.kind === "blank") return null;
-      if (source.kind === "data") return source.data;
-      if (!this.#docCache.has(source.uuid)) this.#docCache.set(source.uuid, (await fromUuid(source.uuid))?.toObject() ?? null);
-      return this.#docCache.get(source.uuid);
-    };
-    if (itemEl) return flattenPaths(await sourceData(fx.items[Number(itemEl.dataset.item)]?.source) ?? {});
+    if (itemEl) return flattenPaths(await this.#sourceData(fx.items[Number(itemEl.dataset.item)]?.source) ?? {});
+    return flattenPaths(await this.#actorShape(fx));
+  }
 
+  /**
+   * What an expected-value path can point into after step `index`: each fixture as {system, statuses, effects, items}
+   * (from its setup, replaced by the live setup when this test's is built), every path the recording saw change
+   * (with its recorded value), and "step." for the step's own record.
+   */
+  async #expectEntries(index) {
+    const state = {};
+    for (const fx of this.test.setup.fixtures) {
+      const items = {};
+      for (const item of fx.items ?? []) items[item.alias] = (await this.#sourceData(item.source))?.system ?? {};
+      state[fx.alias] = { system: (await this.#actorShape(fx)).system ?? {}, statuses: [], effects: [], items };
+    }
+    const run = currentRun();
+    if (run?.testId === this.testId) Object.assign(state, snapshotRun(run));
+    const entries = flattenPaths(state);
+    const known = new Set(entries.map(e => e.path));
+    for (const step of (this.test.steps ?? []).slice(0, index + 1)) {
+      for (const [path, change] of Object.entries(step.changes ?? {})) {
+        if (!known.has(path)) { known.add(path); entries.push({ path, value: change.to, leaf: true }); }
+      }
+    }
+    const { changes, ...record } = this.test.steps?.[index] ?? {};
+    return [...entries, ...flattenPaths({ step: record }, "", [], true)];
+  }
+
+  async #actorShape(fx) {
     if (!this.#blankCache.has(fx.type)) {
       // Defaults of a new actor of this type, plus every field of the system's schema: fields without a default
       // (dnd5e speeds, for one) are missing from the data but are still worth suggesting.
@@ -282,16 +347,18 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       if (system) blank.system = foundry.utils.mergeObject(system, blank.system ?? {}, { inplace: false });
       this.#blankCache.set(fx.type, blank);
     }
-    const data = foundry.utils.mergeObject(structuredClone(this.#blankCache.get(fx.type)), await sourceData(fx.source) ?? {},
+    const data = foundry.utils.mergeObject(structuredClone(this.#blankCache.get(fx.type)), await this.#sourceData(fx.source) ?? {},
       { inplace: false });
     data.flags ??= {};
     for (const mod of game.modules) if (mod.active) data.flags[mod.id] ??= {};
     for (const key of ["_id", "_stats", "folder", "sort", "ownership", "items", "effects"]) delete data[key];
-    return flattenPaths(data);
+    return data;
   }
 
   async #suggest(input) {
-    const entries = await this.#pathEntries(input);
+    const isExpect = input.name === "expPath";
+    const stepIndex = Number(input.closest("[data-step]")?.dataset.step);
+    const entries = isExpect ? await this.#expectEntries(stepIndex) : await this.#pathEntries(input);
     const list = this.element.querySelector("datalist.dxmt-paths");
     if (!list || document.activeElement !== input) return;
     list.replaceChildren(...completePath(entries, input.value).map(e => {
@@ -300,10 +367,59 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       option.label = valueHint(e);
       return option;
     }));
-    // The value field shows what the path holds now, as a hint.
-    const valueInput = input.closest("[data-ov]")?.querySelector("input[name=value]");
-    const hit = entries.find(e => e.path === input.value.trim());
+    // The value field shows what the path holds now (or, for an expectation, what the recording saw), as a hint.
+    const row = input.closest(isExpect ? "[data-exp]" : "[data-ov]");
+    const valueInput = row?.querySelector(isExpect ? "input[name=expValue]" : "input[name=value]");
+    const path = input.value.trim();
+    const recorded = isExpect ? recordedValue(this.test.steps, stepIndex, path) : { known: false };
+    const hit = recorded.known ? { leaf: true, value: recorded.value } : entries.find(e => e.path === path);
     if (valueInput) valueInput.placeholder = hit?.leaf ? valueHint(hit) : game.i18n.localize("DXMT.Editor.ValuePlaceholder");
+  }
+
+  /** ✓ / ✗ / ? for one expectation, against what the recording saw at its step. */
+  #expectStatus(stepIndex, exp) {
+    const recorded = recordedValue(this.test.steps ?? [], stepIndex, exp.path ?? "");
+    if (!exp.path || (!recorded.known && !["exists", "absent"].includes(exp.op))) return { status: "unknown", seen: "" };
+    const pass = checkValue(recorded.known ? recorded.value : undefined, exp.op, exp.value);
+    return { status: pass ? "pass" : "fail", seen: recorded.known ? valueHint({ leaf: true, value: recorded.value }) : "–" };
+  }
+
+  #refreshExpectRow(row) {
+    const stepIndex = Number(row.closest("[data-step]").dataset.step);
+    const step = this.test.steps[stepIndex];
+    const exp = this.test.expect?.[step.id]?.[Number(row.dataset.exp)];
+    if (!exp) return;
+    const { status, seen } = this.#expectStatus(stepIndex, exp);
+    const icon = row.querySelector(".dxmt-exp-status");
+    icon.className = `dxmt-exp-status dxmt-${status}`;
+    icon.dataset.tooltip = this.#statusTooltip(status, seen);
+  }
+
+  #statusTooltip(status, seen) {
+    return status === "unknown" ? t("Expect.Unknown") : t(status === "pass" ? "Expect.Pass" : "Expect.Fail", { value: seen });
+  }
+
+  /** Expected-value fields: a tick on a changed value, or a path / check / value of an expectation row. */
+  #onExpectField(el) {
+    const stepIndex = Number(el.closest("[data-step]").dataset.step);
+    const step = this.test.steps?.[stepIndex];
+    if (!step) return;
+    if (el.name === "expectChange") {
+      this.test.expect = toggleExpectation(this.test.expect, step.id, el.dataset.path, step.changes?.[el.dataset.path]?.to ?? null);
+      this.openChanges.add(step.id);
+      return this.render();
+    }
+    const row = el.closest("[data-exp]");
+    const exp = row && this.test.expect?.[step.id]?.[Number(row.dataset.exp)];
+    if (!exp) return;
+    if (el.name === "expPath") exp.path = el.value.trim();
+    else if (el.name === "expValue") exp.value = parseValue(el.value);
+    else if (el.name === "expOp") {
+      exp.op = el.value;
+      return this.render();               // exists / absent hide the value field
+    }
+    this.#refreshExpectRow(row);          // no re-render while typing: focus stays where it is
+    this.#markDirty();
   }
 
   #markDirty() {
@@ -400,6 +516,21 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static #onRemoveStep(event, target) {
     this.test.steps.splice(Number(target.closest("[data-step]").dataset.step), 1);
+    this.test.expect = pruneExpectations(this.test.expect, this.test.steps);
+    this.render();
+  }
+
+  static #onAddExpect(event, target) {
+    const step = this.test.steps[Number(target.closest("[data-step]").dataset.step)];
+    this.test.expect ??= {};
+    (this.test.expect[step.id] ??= []).push({ path: "", op: "eq", value: null });
+    this.render();
+  }
+
+  static #onRemoveExpect(event, target) {
+    const step = this.test.steps[Number(target.closest("[data-step]").dataset.step)];
+    this.test.expect[step.id]?.splice(Number(target.closest("[data-exp]").dataset.exp), 1);
+    this.test.expect = pruneExpectations(this.test.expect, this.test.steps);
     this.render();
   }
 
@@ -411,6 +542,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     if (!ok) return;
     this.test.steps = [];
+    this.test.expect = {};
     this.render();
   }
 

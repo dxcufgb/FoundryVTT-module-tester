@@ -1,12 +1,15 @@
 // Pure data-path completion, like an IDE completing the next segment. No Foundry globals.
 
-/** Every object and leaf path in `obj`: [{path, value, leaf}]. Arrays count as leaves (no index paths). */
-export function flattenPaths(obj, prefix = "", out = []) {
+/**
+ * Every object and leaf path in `obj`: [{path, value, leaf}]. Arrays count as leaves, unless `arrays` is set: then
+ * their items get index paths too ("rolls.0.total") and the array itself is not a leaf.
+ */
+export function flattenPaths(obj, prefix = "", out = [], arrays = false) {
   for (const [key, value] of Object.entries(obj ?? {})) {
     const path = prefix ? `${prefix}.${key}` : key;
-    const isObject = value !== null && typeof value === "object" && !Array.isArray(value);
+    const isObject = value !== null && typeof value === "object" && (arrays || !Array.isArray(value));
     out.push({ path, value, leaf: !isObject });
-    if (isObject) flattenPaths(value, path, out);
+    if (isObject) flattenPaths(value, path, out, arrays);
   }
   return out;
 }
