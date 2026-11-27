@@ -13,6 +13,7 @@
   <details class="dxmt-result dxmt-{{status}}" {{#if open}}open{{/if}}>
     <summary><i class="fa-solid {{icon}}"></i> <strong>{{name}}</strong> <span class="dxmt-count">{{duration}}</span></summary>
     {{#if error}}<p class="dxmt-error">{{error}}</p>{{/if}}
+    {{#each notes}}<div class="dxmt-step-detail"><i class="fa-solid fa-circle-info"></i> {{this}}</div>{{/each}}
     <ol class="dxmt-result-steps">
       {{#each steps}}
       <li class="dxmt-{{status}}">

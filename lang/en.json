@@ -76,6 +76,30 @@
         "items": "Items"
       }
     },
+    "Optimise": {
+      "Button": "Optimise",
+      "Title": "Optimise the test",
+      "Apply": "Apply the ticked changes",
+      "Nothing": "Nothing to optimise: the test is already lean.",
+      "Applied": "Applied {count} changes. Undo puts the test back until you save.",
+      "Undo": "Undo",
+      "UndoHint": "Put the test back as it was before optimising",
+      "Pass": {
+        "fold": "Fold configuration dialogs into their rolls",
+        "merge": "Merge consecutive value changes",
+        "noop": "Drop steps that change nothing",
+        "prune": "Remove setup no step uses",
+        "suggest": "Add expected values from what changed"
+      },
+      "Hint": {
+        "button": "Clean up the recording and suggest expected values; you pick what to apply",
+        "fold": "The replay never opens roll or usage dialogs; the answer they got (attack mode, critical) moves onto the roll step.",
+        "merge": "Several edits to the same actor in a row become one step; the later values win.",
+        "noop": "Repeated targeting, a token moved twice, empty checkpoints, zero waits.",
+        "prune": "Not ticked for you: an actor or item can matter just by being there (an aura, a passive feature).",
+        "suggest": "Values the recording saw change after each step. The important ones (HP, AC, slots, conditions, uses) are ticked. They come from the recording: if you changed the setup since you recorded, check them (a run will show it at once)."
+      }
+    },
     "StepOp": {
       "useActivity": "Use an item or spell",
       "roll": "Roll",

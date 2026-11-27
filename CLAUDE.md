@@ -36,6 +36,12 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
   fills one shared `<datalist>` per window on every keystroke.
 - `scripts/fixtures.js` – `buildSetup` / `teardown` / `currentRun`. The world setting `run` lists every created
   document's uuid, written as each one is made; teardown deletes newest first and views `previousScene` again.
+- `scripts/optimiser.js` – pure optimiser: `proposeOptimisations(test)` → `{id, pass, text, checked, apply}` for
+  the passes fold (config dialogs → `roll.attackMode` / `roll.critical`), merge (consecutive updates), noop
+  (targeting compared with the last targeting step that stays; unlabelled empty checkpoints), prune (never
+  pre-ticked) and suggest (from recorded `changes`; `IMPORTANT` paths pre-ticked, `NOISE` paths skipped).
+  `applyOptimisations` works on a copy, by step id; a removed step's checks move to the step before it. The
+  editor keeps the version before (`beforeOptimise`) for Undo until Save.
 - `scripts/step-forms.js` – pure rules for hand-made steps: `ADDABLE`, `FIELDS` (per op: key + input type; the
   editor's form is generic over it), `fieldsFor`, `newStep`, `setStepField` (a roll-type change resets the roll's
   fields and dice), `toggleInList`, `moveStep`, `addDie` / `removeDie`, item refs as select values
@@ -59,8 +65,9 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
   outside an activity/roll burst (`inAction`). Chat messages, templates and combats go into the run via `trackInRun`.
 - `scripts/run-rules.js` – pure runner rules: `diceQueue`, `takeResult`, `advantageConfig`, `CONFIG_DIALOG`,
   `chatMatches`, `checkStep`, `stepStatus`, `testStatus`, `testsInFolder`.
-- `scripts/runner.js` – `TestRun`: build → install → steps → uninstall → teardown (unless `keepOnFailure` and
-  not passed) → `results` setting. Dice: a non-interactive `dxmt` fulfillment method is `defaultMethod` during
+- `scripts/runner.js` – `TestRun`: build → install → steps → uninstall → teardown (unless the run stopped at a
+  failure, see `pauseOnFailure` below) → `results` setting. During a run `game.dice3d.messageHookDisabled` is set
+  (no Dice So Nice animations) and restored after. Dice: a non-interactive `dxmt` fulfillment method is `defaultMethod` during
   a run (DiceTerm calls `diceConfiguration[die] || defaultMethod`; a handler returning undefined leaves the die
   random). A use step pre-queues the dice of the roll steps after it, and a roll the action made by itself is
   claimed by the matching roll step instead of rolled again. Uses and rolls replay with `configure: false`

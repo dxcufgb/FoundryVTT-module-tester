@@ -31,14 +31,5 @@
       "name": "English",
       "path": "lang/en.json"
     }
-  ],
-  "relationships": {
-    "recommends": [
-      {
-        "id": "quench",
-        "type": "module",
-        "reason": "Import and run Quench test batches from the test suite."
-      }
-    ]
-  }
+  ]
 }

@@ -6,7 +6,7 @@
 
 Record a test in a live world, clean it up, set expected values at each step, file it in a folder tree, and run it again whenever you like, one test or a whole folder. Each run builds its own actors, so a test never depends on what's already in the world.
 
-Nothing like this exists yet. A search found Quench (tests written in code, built on Mocha and Chai) and Battle Replay (a combat replay, not a test tool). No record-and-replay tester turned up, so we build one and use Quench where it fits.
+Nothing like this exists yet. A search found Quench (tests written in code, built on Mocha and Chai) and Battle Replay (a combat replay, not a test tool). No record-and-replay tester turned up, so we build one.
 
 ---
 
@@ -68,7 +68,7 @@ Assertion ops: `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`, `matches` (rege
 
 | File | Job |
 |---|---|
-| `scripts/main.js` | Settings, hooks, `mod.api`, Quench bridge registration |
+| `scripts/main.js` | Settings, hooks, `mod.api` |
 | `scripts/util.js` | `MODULE_ID`, `t()`, `escapeHTML`, `isResponsibleGM`, `getPath`/`setPath` |
 | `scripts/store.js` | Target module picker state; load and save `modules/<id>/tests/dxmt-suite.json`; stale-check; folder import/export |
 | `scripts/fixtures.js` | Build fixtures (actor, items, slots, effects, token), track created docs, tear down |
@@ -79,7 +79,6 @@ Assertion ops: `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`, `matches` (rege
 | `scripts/runner.js` | Setup → steps → settle → snapshot → assert → teardown; results |
 | `scripts/optimiser.js` | Clean-up passes over a recorded test (§7) |
 | `scripts/assert.js` | Evaluate expectations, build diffs |
-| `scripts/quench.js` | Quench import/bridge (§8) |
 | `scripts/apps/suite.js` | Suite browser: folder tree, run buttons, pass/fail badges |
 | `scripts/apps/editor.js` | Test editor: Setup tab, Steps tab with snapshot tree and expectation picker |
 | `scripts/apps/recorder-hud.js` | Small floating bar while recording: ⏺ / ⏸ / ⏹, step count, "add checkpoint" |
@@ -179,14 +178,9 @@ Per test:
 
 ---
 
-## 9. Quench import
+## 9. Quench import (dropped)
 
-Quench tests are Mocha code (`describe`/`it` with chai). They can't be turned into recorded steps, so "import" means bringing them into the suite and running them from it:
-- **Import:** if Quench is active, list its registered batches (`quench.tests`). The user picks some, and each becomes a **Quench-linked test** in the tree (type `quench`, key = batch key).
-- **Run:** a linked test calls `quench.runBatches([key], { json: true })` and listens for the `quenchReports` hook (`{ json }`). Checked against the local Quench 0.10.0: both exist. The Mocha report (per `it`: pass/fail/error message) is mapped into our results view.
-- Quench batches only exist while the module that registers them is active. A linked test whose batch is missing shows as "skipped: batch not registered".
-- **Bridge the other way (cheap, optional):** register our suite as Quench batches so recorded tests also show up in Quench's own UI.
-- Quench stays an **optional** dependency (`relationships.recommends`).
+Dropped on 2026-11-27. Quench tests are JavaScript (imports, helpers, chai, DOM clicks, mocks). Only a small share (data-driven stage/choice scenarios) maps onto setup + steps + expected values, and running the rest still needs Quench or a copy of its runner. The goal was tests that run without Quench, so the import was removed rather than shipped half-way.
 
 ---
 
@@ -221,6 +215,6 @@ Quench tests are Mocha code (`describe`/`it` with chai). They can't be turned in
 | M4 | Editor | Tick 3 values on a step and they save as expectations; edit an operator and a value |
 | M5 | Runner | The M3 test replays with recorded dice and passes. Changing one expected value fails exactly that step, with the right diff |
 | M6 | Optimiser | Each pass previews, applies and undoes. The M3 recording shrinks without changing the run result |
-| M7 | Quench | A registered sample batch imports, runs from the tree, and its `it` results show per row |
+| M7 | Quench (dropped) | See §9 |
 
 Testing: a headless Node mock only for pure logic (the assert engine, the optimiser, path utilities). Everything touching Foundry or dnd5e gets checked live in the dev world, because mocks encode our own assumptions. Every hook payload shape gets logged once live before code depends on it.

@@ -113,6 +113,12 @@
 .dxmt-exp-status.dxmt-fail::before { content: "\f00d"; color: var(--color-level-error, #c33); }
 .dxmt-exp-status.dxmt-unknown::before { content: "\3f"; opacity: 0.6; }
 
+/* Optimise dialog */
+.dxmt-opt { max-height: 60vh; overflow-y: auto; }
+.dxmt-opt-group { margin: 0 0 0.5rem; }
+.dxmt-opt-group label { display: flex; gap: 0.4rem; align-items: flex-start; margin: 0.15rem 0; }
+.dxmt-opt-group input { margin-top: 0.2rem; flex: 0 0 auto; }
+
 /* Results */
 .dxmt-badge { font-size: 0.9em; }
 .dxmt-badge.dxmt-pass, .dxmt-results .dxmt-pass > summary > i, .dxmt-result-steps .dxmt-pass > .dxmt-step-row > i, .dxmt-check.dxmt-pass > i { color: var(--color-level-success, #3a8f3a); }

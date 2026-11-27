@@ -12,6 +12,7 @@ import { loadSuite, saveSuite } from "../store.js";
 import { buildSetup, teardown, currentRun } from "../fixtures.js";
 import { flattenPaths, completePath, valueHint } from "../paths.js";
 import { describeStep, D20_TYPES, setDieResult, setAdvantage, setCritical } from "../step-rules.js";
+import { PASSES, proposeOptimisations, applyOptimisations } from "../optimiser.js";
 import { currentRecording, snapshotRun } from "../recorder.js";
 import { OPS, OP_LABELS, checkValue, getPath, recordedValue, toggleExpectation, pruneExpectations } from "../expect-rules.js";
 import {
@@ -67,6 +68,8 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       dxmtRun: TestEditor.#onRun,
       dxmtRemoveStep: TestEditor.#onRemoveStep,
       dxmtAddExpect: TestEditor.#onAddExpect,
+      dxmtOptimise: TestEditor.#onOptimise,
+      dxmtUndoOptimise: TestEditor.#onUndoOptimise,
       dxmtToggleEdit: TestEditor.#onToggleEdit,
       dxmtMoveStep: TestEditor.#onMoveStep,
       dxmtAddStep: TestEditor.#onAddStep,
@@ -214,6 +217,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         };
       })),
       recording: !!currentRecording(),
+      canUndoOptimise: !!this.beforeOptimise,
       problems: setupProblems(this.test.setup),
       pathListId: `${this.id}-paths`,
       dirty: this.dirty,
@@ -621,6 +625,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       if (serializeSuite(onDisk) !== serializeSuite(this.saved)) throw new Error(t("Editor.ChangedElsewhere"));
       await saveSuite(this.moduleId, replaceTest(suite, this.test));
       this.saved = structuredClone(this.test);
+      this.beforeOptimise = null;           // saved: the optimised version is the test now
       ui.notifications.info(t("Editor.Saved", { name: escapeHTML(this.test.name) }));
       Hooks.callAll("dxmtSuiteChanged", this.moduleId);
     } catch (err) {
@@ -670,6 +675,41 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   static #onRemoveStep(event, target) {
     this.test.steps.splice(Number(target.closest("[data-step]").dataset.step), 1);
     this.test.expect = pruneExpectations(this.test.expect, this.test.steps);
+    this.render();
+  }
+
+  /** Lists what the optimiser proposes, grouped by pass, each with a tick box; applies the ticked ones. */
+  static async #onOptimise() {
+    const proposals = proposeOptimisations(this.test);
+    if (!proposals.length) return ui.notifications.info(t("Optimise.Nothing"));
+    const groups = PASSES.map(pass => ({ pass, items: proposals.filter(p => p.pass === pass) })).filter(g => g.items.length);
+    const content = groups.map(g => `
+      <fieldset class="dxmt-opt-group"><legend>${t(`Optimise.Pass.${g.pass}`)}</legend>
+        <p class="dxmt-hint">${t(`Optimise.Hint.${g.pass}`)}</p>
+        ${g.items.map(p => `<label><input type="checkbox" name="${p.id}" ${p.checked ? "checked" : ""}> ${escapeHTML(p.text)}</label>`).join("")}
+      </fieldset>`).join("");
+    const picked = await foundry.applications.api.DialogV2.prompt({
+      window: { title: "DXMT.Optimise.Title", icon: "fa-solid fa-wand-magic-sparkles" },
+      classes: ["dxmt-optimise"],
+      position: { width: 560 },
+      content: `<div class="dxmt-opt">${content}</div>`,
+      ok: {
+        label: "DXMT.Optimise.Apply", icon: "fa-solid fa-check",
+        callback: (ev, button) => new Set(proposals.filter(p => button.form.elements[p.id]?.checked).map(p => p.id))
+      },
+      rejectClose: false
+    }).catch(() => null);
+    if (!picked?.size) return;
+    this.beforeOptimise = structuredClone(this.test);
+    this.test = applyOptimisations(this.test, proposals, picked);
+    ui.notifications.info(t("Optimise.Applied", { count: picked.size }));
+    this.render();
+  }
+
+  static #onUndoOptimise() {
+    if (!this.beforeOptimise) return;
+    this.test = this.beforeOptimise;
+    this.beforeOptimise = null;
     this.render();
   }
 

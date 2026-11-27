@@ -21,6 +21,33 @@ const WATCHED = ["ChatMessage", "Actor", "Item", "ActiveEffect", "Token", "Comba
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export const RESULTS_SETTING = "results";
+
+/**
+ * Runs `fn` while closing (and noting on the result) any prompt that opens: other modules react to the test scene
+ * being created or the previous scene viewed again (a soundtrack module asking about it, say). The run caused
+ * those, so they never stay behind.
+ */
+async function closingPrompts(result, phase, fn) {
+  const hook = Hooks.on("renderApplicationV2", (app, element, context, options) => {
+    if (!isPrompt(app, options)) return;
+    result.notes.push(`closed a dialog opened while ${phase}: ${app.title}`);
+    setTimeout(() => app.close(), 50);
+  });
+  try {
+    return await fn();
+  } finally {
+    Hooks.off("renderApplicationV2", hook);
+  }
+}
+
+/** A dialog or prompt just opened (not a sheet, not one of this module's own windows). */
+function isPrompt(app, options) {
+  if (!options?.isFirstRender || app.document || /^(SuiteApp|TestEditor|RecorderBar|ResultsApp|DataViewer)$/.test(app.constructor.name)) return false;
+  for (let c = app.constructor; c?.name; c = Object.getPrototypeOf(c)) {
+    if (/DialogV2|Dialog5e|Dialog$|Prompt$/.test(c.name)) return true;
+  }
+  return false;
+}
 let running = null;
 export const currentTestRun = () => running;
 
@@ -66,6 +93,11 @@ class TestRun {
     on("dnd5e.postRollConfiguration", this.#onRoll);
     on("renderApplicationV2", this.#onDialog);
 
+    // Faster runs: no Dice So Nice animations (its own switch for modules that roll silently).
+    if (game.dice3d) {
+      this.prevDsn = game.dice3d.messageHookDisabled;
+      game.dice3d.messageHookDisabled = true;
+    }
     this.prevMethod = CONFIG.Dice.fulfillment.defaultMethod;
     CONFIG.Dice.fulfillment.methods.dxmt = {
       label: "Module Tester (recorded dice)", interactive: false,
@@ -79,6 +111,10 @@ class TestRun {
     this.hooks = [];
     CONFIG.Dice.fulfillment.defaultMethod = this.prevMethod ?? "";
     delete CONFIG.Dice.fulfillment.methods.dxmt;
+    if (game.dice3d) {
+      if (this.prevDsn === undefined) delete game.dice3d.messageHookDisabled;   // exactly as it was
+      else game.dice3d.messageHookDisabled = this.prevDsn;
+    }
   }
 
   /** Waits until nothing has happened for SETTLE ms (at most STEP_TIMEOUT). */
@@ -132,10 +168,7 @@ class TestRun {
 
   /** Answers a prompt with what the next matching dialog step recorded; closes one nothing recorded. */
   #onDialog(app, element, context, options) {
-    if (!options?.isFirstRender || app.document || /^(SuiteApp|TestEditor|RecorderBar|ResultsApp)$/.test(app.constructor.name)) return;
-    const chain = [];
-    for (let c = app.constructor; c?.name; c = Object.getPrototypeOf(c)) chain.push(c.name);
-    if (!chain.some(name => /DialogV2|Dialog5e|Dialog$|Prompt$/.test(name))) return;
+    if (!isPrompt(app, options)) return;
     const step = this.test.steps.slice(this.index).find(s => s.op === "dialog" && !this.consumed.has(s.id)
       && s.app === app.constructor.name);
     setTimeout(() => {
@@ -232,7 +265,8 @@ class TestRun {
     switch (step.type) {
       case "attack":
         if (!activity) throw new Error(`no attack for ${step.actor}`);
-        await activity.rollAttack({ ...adv, ...(answer?.values?.attackMode ? { attackMode: answer.values.attackMode } : {}) }, dialog, {});
+        const attackMode = step.attackMode ?? answer?.values?.attackMode;   // on the step once the optimiser folded the dialog
+        await activity.rollAttack({ ...adv, ...(attackMode ? { attackMode } : {}) }, dialog, {});
         break;
       case "damage":
         if (!activity) throw new Error(`no damage roll for ${step.actor}`);
@@ -256,8 +290,8 @@ class TestRun {
 
   async run() {
     const startedAt = Date.now();
-    const result = { testId: this.test.id, name: this.test.name, moduleId: this.moduleId, startedAt, steps: [] };
-    await buildSetup(this.test, this.moduleId);
+    const result = { testId: this.test.id, name: this.test.name, moduleId: this.moduleId, startedAt, steps: [], notes: [] };
+    await closingPrompts(result, "building the setup", () => buildSetup(this.test, this.moduleId));
     this.setup = currentRun();
     this.aliasOf = reverseAliases(this.setup.aliases);
     this.install();
@@ -297,7 +331,7 @@ class TestRun {
       this.uninstall();
       result.status = testStatus(result.steps);
       result.duration = Date.now() - startedAt;
-      if (!result.paused) await teardown();
+      if (!result.paused) await closingPrompts(result, "tearing down", async () => { await teardown(); await wait(SETTLE); });
     }
     if (result.paused) {
       ui.sidebar?.changeTab?.("chat", "primary");
@@ -325,7 +359,7 @@ export async function runTest(test, moduleId) {
 }
 
 /** Runs tests one after another. A test that stopped at a failure (setup left in the world) ends the batch there. */
-export async function runTests(tests, moduleId) {
+export async function runTests(tests, moduleId, onResult = () => {}) {
   const results = [];
   for (const test of tests) {
     try {
@@ -334,6 +368,7 @@ export async function runTests(tests, moduleId) {
       results.push({ testId: test.id, name: test.name, moduleId, status: "error", error: err.message, steps: [] });
     }
     const last = results.at(-1);
+    onResult(last);
     if (last.paused || (last.status !== "pass" && game.settings.get(MODULE_ID, "pauseOnFailure"))) break;
   }
   return results;

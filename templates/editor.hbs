@@ -126,7 +126,11 @@
   {{/each}}
 
   <h3>{{localize "DXMT.Editor.Steps"}}
-    {{#if steps.length}}<a class="dxmt-h3-tool" data-action="dxmtClearSteps" data-tooltip="DXMT.Editor.ClearSteps"><i class="fa-solid fa-trash-can"></i></a>{{/if}}
+    {{#if steps.length}}
+    <a class="dxmt-h3-tool" data-action="dxmtOptimise" data-tooltip="DXMT.Optimise.Hint.button"><i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "DXMT.Optimise.Button"}}</a>
+    {{#if canUndoOptimise}}<a class="dxmt-h3-tool" data-action="dxmtUndoOptimise" data-tooltip="DXMT.Optimise.UndoHint"><i class="fa-solid fa-rotate-left"></i> {{localize "DXMT.Optimise.Undo"}}</a>{{/if}}
+    <a class="dxmt-h3-tool" data-action="dxmtClearSteps" data-tooltip="DXMT.Editor.ClearSteps"><i class="fa-solid fa-trash-can"></i></a>
+    {{/if}}
   </h3>
   {{#if steps.length}}
   <ol class="dxmt-steps">

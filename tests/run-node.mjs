@@ -21,6 +21,7 @@ import {
 import {
   ADDABLE, FIELDS, fieldsFor, newStep, setStepField, toggleInList, moveStep, addDie, removeDie, encodeItemRef, decodeItemRef
 } from "../scripts/step-forms.js";
+import { proposeOptimisations, applyOptimisations } from "../scripts/optimiser.js";
 
 assert.equal(suiteDir("dxcufgbs-quest-log"), "modules/dxcufgbs-quest-log/tests");
 assert.deepEqual(emptySuite("m"), { schema: 1, module: "m", revision: 0, folders: [], tests: [] });
@@ -427,3 +428,63 @@ assert.deepEqual(moveStep(list, 0, -1).map(s => s.id), ["b", "a", "c"]);   // ou
 assert.equal(describeStep({ op: "wait", ms: 500 }), "wait 500 ms");
 
 console.log("step forms: all checks passed");
+
+// ---- Optimiser
+const rec = {
+  setup: { fixtures: [
+    { alias: "pc1", items: [{ alias: "shield" }, { alias: "rope" }] },
+    { alias: "npc1", items: [] },
+    { alias: "bystander", items: [] }
+  ] },
+  steps: [
+    { id: "a", op: "target", targets: ["pc1"] },
+    { id: "b", op: "target", targets: ["pc1"] },                                   // same again: no-op
+    { id: "c", op: "useActivity", actor: "npc1", item: { id: "x", name: "Scimitar" } },
+    { id: "d", op: "dialog", app: "AttackRollConfigurationDialog", title: "Attack Roll", answer: { button: "normal", values: { attackMode: "oneHanded" } } },
+    { id: "e", op: "roll", type: "attack", actor: "npc1", rolls: [{ total: 23, dice: [] }] },
+    { id: "f", op: "dialog", app: "DamageRollConfigurationDialog", title: "Damage Roll", answer: { button: "critical" } },
+    { id: "g", op: "roll", type: "damage", actor: "npc1", rolls: [{ total: 6, dice: [] }],
+      changes: { "pc1.system.attributes.hp.value": { from: 10, to: 4 }, "pc1.system.details.xp._id": { from: 1, to: 2 }, "pc1.flags.mod.n": { from: 0, to: 1 } } },
+    { id: "h", op: "update", actor: "pc1", values: { "system.attributes.hp.temp": 1 } },
+    { id: "i", op: "update", actor: "pc1", values: { "system.attributes.hp.temp": 3, "system.attributes.hp.value": 9 } },
+    { id: "j", op: "checkpoint" },
+    { id: "k", op: "useActivity", actor: "pc1", item: { alias: "shield" } }
+  ],
+  expect: { e: [{ path: "step.rolls.0.total", op: "gte", value: 20 }], f: [{ path: "pc1.statuses", op: "contains", value: "prone" }] }
+};
+const props = proposeOptimisations(rec);
+const byPass = pass => props.filter(p => p.pass === pass).map(p => p.text);
+assert.equal(byPass("fold").length, 2);
+assert.equal(byPass("merge").length, 1);
+assert.deepEqual(byPass("noop").map(t => t.split(":")[0]), ["step 1", "step 10"]);   // a (b replaces it; b stays), j
+// A labelled checkpoint is a deliberate marker (a check to add later): never proposed.
+assert.equal(proposeOptimisations({ setup: { fixtures: [] }, expect: {}, steps: [{ id: "1", op: "checkpoint", label: "Assert the folder exists" }] }).length, 0);
+// Targeting the same tokens again later, with nothing in between that kept a different target: dropped.
+assert.deepEqual(proposeOptimisations({ setup: { fixtures: [] }, expect: {}, steps: [
+  { id: "1", op: "target", targets: ["pc1"] }, { id: "2", op: "roll", actor: "pc1" }, { id: "3", op: "target", targets: ["pc1"] }
+] }).filter(p => p.pass === "noop").map(p => p.text.split(":")[0]), ["step 3"]);
+assert.deepEqual(byPass("prune"), ["item pc1.rope: no step uses it", "actor bystander: no step uses it"]);   // setup order
+assert.ok(props.filter(p => p.pass === "prune").every(p => !p.checked));                       // never ticked for you
+const sug = props.filter(p => p.pass === "suggest");
+assert.deepEqual(sug.map(p => [p.text, p.checked]), [
+  ['step 7: pc1.system.attributes.hp.value = 4', true],
+  ['step 7: pc1.flags.mod.n = 1', false],
+  ['step 7: step.rolls.0.total = 6', false]                       // step 5's total already has a check
+]);
+assert.ok(new Set(props.map(p => p.id)).size === props.length);
+
+// Apply everything that's ticked by default.
+const picked = new Set(props.filter(p => p.checked).map(p => p.id));
+const opt = applyOptimisations(rec, props, picked);
+assert.deepEqual(opt.steps.map(s => s.id), ["b", "c", "e", "g", "i", "k"]);
+assert.equal(opt.steps.find(s => s.id === "e").attackMode, "oneHanded");                       // folded answers
+assert.equal(opt.steps.find(s => s.id === "g").critical, true);
+assert.deepEqual(opt.steps.find(s => s.id === "i").values, { "system.attributes.hp.temp": 3, "system.attributes.hp.value": 9 });
+// f's check moved to the step before it (e), next to e's own; g got the suggested hp check.
+assert.deepEqual(opt.expect.e, [{ path: "step.rolls.0.total", op: "gte", value: 20 }, { path: "pc1.statuses", op: "contains", value: "prone" }]);
+assert.deepEqual(Object.keys(opt.expect).sort(), ["e", "g"]);
+assert.ok(opt.expect.g.some(x => x.path === "pc1.system.attributes.hp.value" && x.value === 4));
+assert.equal(rec.steps.length, 11);                                                            // the original is untouched
+assert.equal(applyOptimisations(rec, props, new Set()).steps.length, 11);
+
+console.log("optimiser: all checks passed");

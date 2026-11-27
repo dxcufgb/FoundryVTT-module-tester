@@ -48,7 +48,8 @@ export class ResultsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     await app.render({ force: true });
     const hook = Hooks.on("dxmtTestProgress", (run, result) => { app.live = result; app.render(); });
     try {
-      app.results = await runTests(tests, moduleId);
+      // Each finished test shows at once (and counts in the progress line), not only when the whole run ends.
+      app.results = await runTests(tests, moduleId, result => { app.results.push(result); app.live = null; app.render(); });
     } finally {
       Hooks.off("dxmtTestProgress", hook);
       app.live = null;
@@ -80,7 +81,7 @@ export class ResultsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         failed: this.results.filter(r => r.status !== "pass").length
       }) : null,
       tests: shown.map(r => ({
-        name: r.name, status: r.status, icon: ICONS[r.status] ?? ICONS.error, error: r.error,
+        name: r.name, status: r.status, icon: ICONS[r.status] ?? ICONS.error, error: r.error, notes: r.notes ?? [],
         duration: r.duration ? `${(r.duration / 1000).toFixed(1)} s` : "",
         open: r.status !== "pass",
         steps: (r.steps ?? []).map(s => ({

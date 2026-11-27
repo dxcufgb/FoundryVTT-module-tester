@@ -12,7 +12,7 @@ Test your Foundry modules by playing them. Record a test in a live world, set th
 
 **Foundry VTT:** v13 · **System:** any (dnd5e adds activities, spell slots and rolls)
 
-> Early development: setups, recording, expected values and running work end to end. Optimising recordings and Quench import follow.
+> Early development: setups, recording, expected values, running and optimising work end to end. The first release is still to come.
 
 ## Installation
 
@@ -51,12 +51,22 @@ https://github.com/dxcufgb/FoundryVTT-module-tester/releases/latest/download/mod
   - **add** a step at the end: use an item or spell, roll, target, move a token, change values, condition on / off, remove an item, answer a dialog, chat message appears, checkpoint, or **wait** (a pause in milliseconds).
   
   A new roll gets one d20 showing 10 (or random dice for damage); use **+ die** to add dice with set results, and empty a die's box to remove it.
+- **Optimise:** the ✨ button above the steps proposes clean-ups and lets you tick which to apply:
+  - **fold** roll and usage dialogs into their step (the replay never opens them; attack mode and critical move onto the roll);
+  - **merge** consecutive "Change values" steps on the same actor;
+  - **drop** steps that change nothing (repeated targeting, a token moved twice, unlabelled empty checkpoints, zero waits);
+  - **remove setup** no step uses (never ticked for you: an actor can matter just by being there);
+  - **add expected values** from what the recording saw change (HP, AC, slots, conditions and uses are ticked).
+  
+  Checks on a removed step move to the step before it. **Undo** puts the test back until you save.
 - **Steering rolls:** a recorded roll step shows its dice as boxes. Change them to decide what the replay rolls, for example a 2 on the d20 to force a miss. You can also switch normal / advantage / disadvantage (a second d20 appears; the dropped one is greyed), switch Critical on a damage roll (the dice double), or tick **Random** to roll real dice there. After an edit, the step's own expected values show "?" until the run decides them.
 - **Running tests:** ▶ on a test, on a folder (everything in it) or at the top of the window (every test). The editor's **Run** runs its version, saved or not. A run:
   1. builds the setup;
   2. replays each action, with every die showing what it showed in the recording, and dnd5e rolls and activities taking the answers their dialogs got (advantage, attack mode, critical, spell slot) without opening the dialogs. A module's own prompts are answered with the recorded button and form values, and a dialog the recording never saw is closed and noted;
   3. waits for each step to settle, then checks that step's expected values;
   4. tears everything down.
+
+  Runs skip Dice So Nice's animations, so they're fast.
 
   **When a step fails, the run stops right there** (the default) and leaves everything as it was at that moment: the actors, tokens on the test scene (shown) and the chat (the sidebar switches to it). The results window says where it stopped, links the test's actors, marks the remaining steps "not run" and offers **Tear down** for when you're done. A folder run stops there too.
   
