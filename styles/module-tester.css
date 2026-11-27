@@ -158,3 +158,7 @@
 .dxmt-rec-foot button { flex: 1; }
 
 .dxmt-foot { padding: 0.3rem 0.5rem; font-size: 0.8em; opacity: 0.6; border-top: 1px solid var(--color-border, #7a7971); }
+
+/* Picking an element for a screen check. */
+body.dxmt-picking, body.dxmt-picking * { cursor: crosshair !important; }
+.dxmt-pick-hover { outline: 2px dashed var(--color-warm-2, #ff6400) !important; outline-offset: 1px; }

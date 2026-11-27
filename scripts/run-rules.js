@@ -1,5 +1,5 @@
 // Pure rules for running a test. No Foundry globals: imported by `node tests/run-node.mjs`.
-import { checkValue, getPath } from "./expect-rules.js";
+import { checkValue, getPath, isExternal } from "./expect-rules.js";
 
 /** A roll step's recorded dice, in the order they were rolled: [{faces, result}] (dropped dice included). */
 export function diceQueue(step) {
@@ -33,9 +33,10 @@ export function chatMatches(recorded, actual) {
  * Checks a step's expected values against the state after it ran (`state`, as snapshotRun gives it) and its own
  * record (`record`, for "step.…" paths). Returns [{path, op, expected, actual, pass}].
  */
-export function checkStep(expectations = [], state = {}, record = {}) {
+export function checkStep(expectations = [], state = {}, record = {}, external = {}) {
   return expectations.filter(e => e.path).map(e => {
-    const actual = e.path.startsWith("step.") ? getPath(record, e.path.slice(5)) : getPath(state, e.path);
+    const actual = isExternal(e.path) ? external[e.path]
+      : e.path.startsWith("step.") ? getPath(record, e.path.slice(5)) : getPath(state, e.path);
     return { path: e.path, op: e.op, expected: e.value, actual: actual ?? null, pass: checkValue(actual, e.op, e.value) };
   });
 }

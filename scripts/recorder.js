@@ -7,6 +7,7 @@ import { MODULE_ID } from "./suite.js";
 import { currentRun, trackInRun } from "./fixtures.js";
 import { cleanDocData, slug, uniqueAlias } from "./fixture-rules.js";
 import { plainData, snapshotDiff, reverseAliases, rollRecord, cleanChanges } from "./step-rules.js";
+import { clickTarget } from "./ui.js";
 
 const SETTLE = 400;
 const HEADER_ACTIONS = new Set(["close", "toggleControls", "minimize", "maximize", "copyUuid", "configureSheet"]);
@@ -85,6 +86,13 @@ export class Recording {
     on("closeApplicationV2", app => { if (this.dialogs.delete(app)) this.#touch(); });
     on("createChatMessage", this.#onChat);
     for (const type of ["MeasuredTemplate", "Combat"]) on(`create${type}`, doc => trackInRun(doc.uuid));
+    // Buttons in module windows (data-action). Capture phase: the step is in before whatever the click opens.
+    this.onClick = event => {
+      if (this.paused) return;
+      const target = clickTarget(event.target);
+      if (target) this.#push({ kind: "action", op: "click", ...target });
+    };
+    document.addEventListener("click", this.onClick, true);
     active = this;
     Hooks.callAll("dxmtRecordingChanged", this);
   }
@@ -103,6 +111,7 @@ export class Recording {
     this.#closeBurst();
     for (const [name, id] of this.hooks) Hooks.off(name, id);
     this.hooks = [];
+    document.removeEventListener("click", this.onClick, true);
     active = null;
     Hooks.callAll("dxmtRecordingChanged", null);
     return this.steps;

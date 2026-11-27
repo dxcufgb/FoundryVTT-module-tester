@@ -53,7 +53,18 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
 - `scripts/expect-rules.js` – pure expected-value rules: `OPS`, `checkValue` (numbers compare as numbers, so "16"
   equals 16; a broken regex fails, never throws), `getPath` (numeric segments index arrays), `recordedValue` (the
   latest recorded change up to a step, or the step's own record for `step.…`), `toggleExpectation`,
-  `pruneExpectations`. M5's runner checks with the same `checkValue` against `snapshotRun`.
+  `pruneExpectations`. M5's runner checks with the same `checkValue` against `snapshotRun`. Paths outside the actors
+  (`EXTERNAL_ROOTS`: `screen:`, `doc:`, `setting:`, `api:`, `js:`) are parsed by `parseExternal`, never "recorded"
+  (the editor shows ?), and read live by `scripts/world-checks.js` (`externalValue(s)`, completion via
+  `externalEntries`) after a step settles; `checkStep` takes them as its 4th argument. Screen values are the matching
+  elements' text joined by newlines, so `contains` / `excludes` (doesn't contain) find a name among them.
+  `screenSelector(chain)` turns a picked element into a selector (its stable classes under its nearest classed
+  ancestor; state and icon classes dropped).
+- `scripts/ui.js` – `pickElement()` (the editor's crosshair: capture-phase listeners on `window`, so the picked click
+  reaches neither the window nor the recorder) → `{path, text}`. Click steps `{op: "click", app, action, rowId, rowLabel, label}`: `clickTarget` (what the
+  recorder's capture-phase document click listener records: data-action buttons of non-sheet, non-dialog windows,
+  not headers, not TestEditor / RecorderBar / ResultsApp / DataViewer) and `findClickTarget` (replay: the window by
+  class name, the button by action, the row by data-id, then by label, since things a test creates get new ids).
 - `scripts/recorder.js` – `snapshotRun(run)`: the watched state, keyed by alias; expected-value paths point into
   it (shared by the recorder, the editor's suggestions and M5's runner). `Recording`: hooks → steps. Bursts close after `SETTLE` ms with no events and no tracked
   dialog open; then fixture actors are snapshotted and the diff goes on the burst's last step. dnd5e sources:

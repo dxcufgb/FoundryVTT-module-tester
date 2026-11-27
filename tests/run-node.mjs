@@ -14,7 +14,7 @@ import {
   plainData, snapshotDiff, reverseAliases, rollRecord, cleanChanges, describeStep, D20_TYPES, setDieResult, setAdvantage,
   setCritical
 } from "../scripts/step-rules.js";
-import { checkValue, getPath, recordedValue, toggleExpectation, pruneExpectations } from "../scripts/expect-rules.js";
+import { checkValue, getPath, recordedValue, toggleExpectation, pruneExpectations, isExternal, parseExternal, screenSelector } from "../scripts/expect-rules.js";
 import {
   diceQueue, takeResult, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, testsInFolder
 } from "../scripts/run-rules.js";
@@ -321,6 +321,39 @@ assert.equal(ex.s2.length, 2);
 ex = toggleExpectation(toggleExpectation(ex, "s2", "pc1.hp"), "s2", "pc1.ac");
 assert.deepEqual(ex, {});                                        // an emptied step disappears
 assert.deepEqual(pruneExpectations({ s2: [{ path: "a" }], gone: [{ path: "b" }], s3: [] }, recSteps), { s2: [{ path: "a" }] });
+
+// Paths outside the test's actors.
+assert.deepEqual(parseExternal("screen:SuiteApp .dxmt-folder .dxmt-name"), { kind: "screen", app: "SuiteApp", selector: ".dxmt-folder .dxmt-name" });
+assert.deepEqual(parseExternal("screen:SuiteApp"), { kind: "screen", app: "SuiteApp", selector: "" });
+assert.deepEqual(parseExternal("doc:Folder[name=Internal Test Folder]"), { kind: "doc", type: "Folder", key: "name", value: "Internal Test Folder", path: "" });
+assert.deepEqual(parseExternal("doc:JournalEntry[flags.x.id=7].pages.size"), { kind: "doc", type: "JournalEntry", key: "flags.x.id", value: "7", path: "pages.size" });
+assert.deepEqual(parseExternal("setting:dxcufgbs-module-tester.results.mod.t1.status"),
+  { kind: "setting", module: "dxcufgbs-module-tester", key: "results", path: "mod.t1.status" });
+assert.deepEqual(parseExternal("setting:core.time"), { kind: "setting", module: "core", key: "time", path: "" });
+assert.deepEqual(parseExternal("api:quest-log.version"), { kind: "api", module: "quest-log", path: "version" });
+assert.deepEqual(parseExternal("js: game.folders.size"), { kind: "js", code: "game.folders.size" });
+for (const bad of ["screen:", "doc:Folder", "doc:Folder[name=x", "setting:core", "js:", "pc1.system.hp"]) assert.equal(parseExternal(bad), null, bad);
+// Picked elements: the icon climbs to its link, state classes drop out, one classed ancestor scopes it.
+const row = [{ tag: "section", classes: ["dxmt-suite"] }, { tag: "ol", classes: ["dxmt-tree"] },
+  { tag: "li", classes: ["dxmt-row", "dxmt-folder", "active"] }, { tag: "a", classes: ["dxmt-name"] }];
+assert.deepEqual(screenSelector([...row, { tag: "i", classes: ["fa-solid", "fa-folder"] }]), { selector: ".dxmt-row.dxmt-folder .dxmt-name", target: 3 });
+assert.deepEqual(screenSelector(row), { selector: ".dxmt-row.dxmt-folder .dxmt-name", target: 3 });
+assert.deepEqual(screenSelector([{ tag: "div", classes: [] }, { tag: "span", classes: [] }]), { selector: "span", target: 1 });
+assert.deepEqual(screenSelector([{ tag: "p", classes: ["note", "x:y"] }]), { selector: ".note", target: 0 });
+assert.deepEqual(screenSelector([]), { selector: "", target: -1 });
+assert.ok(isExternal("doc:Folder[name=x]") && !isExternal("pc1.system.attributes.hp.value") && !isExternal(undefined));
+assert.deepEqual(recordedValue([{ id: "a", changes: { "doc:Folder[name=x]": { to: 1 } } }], 0, "doc:Folder[name=x]"), { known: false });
+assert.ok(checkValue("Basic tests\nInternal Test Folder", "contains", "Internal Test Folder"), "screen text, one element per line");
+assert.ok(checkValue("Basic tests", "excludes", "Internal Test Folder") && !checkValue("Basic tests", "excludes", "Basic"));
+assert.ok(checkValue(undefined, "excludes", "x") && checkValue(["a"], "excludes", "b") && !checkValue(["a"], "excludes", "a"));
+{
+  const exps = [{ path: "screen:SuiteApp .dxmt-name", op: "contains", value: "Internal Test Folder" }, { path: "doc:Folder[name=Gone]", op: "absent" }];
+  const checks = checkStep(exps, {}, {}, { "screen:SuiteApp .dxmt-name": "Basic tests\nInternal Test Folder" });
+  assert.deepEqual(checks.map(c => c.pass), [true, true]);
+  assert.equal(checkStep(exps.slice(0, 1), {}, {}, {})[0].pass, false, "nothing on screen fails contains");
+}
+assert.equal(describeStep({ op: "click", app: "SuiteApp", action: "dxmtNewFolder", label: "New folder" }), 'click "New folder" in SuiteApp');
+assert.equal(describeStep({ op: "click", app: "SuiteApp", action: "dxmtDelete", label: "Delete", rowLabel: "Basic tests" }), 'click "Delete" in SuiteApp on "Basic tests"');
 
 console.log("expectation rules: all checks passed");
 

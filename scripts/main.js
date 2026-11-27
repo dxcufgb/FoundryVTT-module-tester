@@ -43,7 +43,14 @@ Hooks.once("init", () => {
   game.modules.get(MODULE_ID).api = {
     open: () => SuiteApp.open(),
     openTest: (moduleId, testId) => TestEditor.open(moduleId, testId),
-    loadSuite, saveSuite, buildSetup, teardown, currentRun, runTest, runTests, lastResults,
+    loadSuite,
+    // Open suite windows follow saves made through the API too (the editor and the recording bar announce their own).
+    saveSuite: async (moduleId, suite) => {
+      const saved = await saveSuite(moduleId, suite);
+      Hooks.callAll("dxmtSuiteChanged", moduleId);
+      return saved;
+    },
+    buildSetup, teardown, currentRun, runTest, runTests, lastResults,
     showData: actor => DataViewer.open(actor)
   };
 });

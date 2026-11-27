@@ -3,7 +3,7 @@ import { setPath, slug } from "./fixture-rules.js";
 import { D20_TYPES } from "./step-rules.js";
 
 /** Step types that can be added by hand, in menu order. */
-export const ADDABLE = ["useActivity", "roll", "target", "move", "update", "effect", "deleteItem", "dialog", "chat", "checkpoint", "wait"];
+export const ADDABLE = ["useActivity", "roll", "target", "move", "update", "effect", "deleteItem", "click", "dialog", "chat", "checkpoint", "wait"];
 
 export const ROLL_TYPES = ["attack", "damage", "skill", "abilityCheck", "savingThrow", "tool", "concentration", "deathSave"];
 
@@ -28,10 +28,11 @@ export const FIELDS = {
   chat: [{ key: "speaker", type: "actor" }, { key: "messageType", type: "text" }, { key: "rollType", type: "text" }],
   checkpoint: [{ key: "label", type: "text" }],
   wait: [{ key: "ms", type: "number" }],
+  click: [{ key: "app", type: "text" }, { key: "action", type: "text" }, { key: "rowLabel", type: "text" }],
   createItem: [{ key: "actor", type: "actor" }]
 };
 
-const KIND = { action: ["useActivity", "roll", "target", "move", "update", "effect", "deleteItem", "createItem", "wait"],
+const KIND = { action: ["useActivity", "roll", "target", "move", "update", "effect", "deleteItem", "createItem", "wait", "click"],
   observation: ["dialog", "chat"], checkpoint: ["checkpoint"] };
 const kindOf = op => Object.keys(KIND).find(k => KIND[k].includes(op)) ?? "action";
 
@@ -61,6 +62,7 @@ export function newStep(op, id, { actor = null, token = null } = {}) {
     case "chat": Object.assign(step, { speaker: actor, messageType: null, rollType: null }); break;
     case "checkpoint": step.label = ""; break;
     case "wait": step.ms = 1000; break;
+    case "click": Object.assign(step, { app: "", action: "", rowId: null, rowLabel: null }); break;
   }
   return step;
 }

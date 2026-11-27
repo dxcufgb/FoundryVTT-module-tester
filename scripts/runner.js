@@ -14,6 +14,8 @@ import { buildSetup, teardown, currentRun, trackInRun } from "./fixtures.js";
 import { snapshotRun, currentRecording } from "./recorder.js";
 import { rollRecord, reverseAliases, describeStep } from "./step-rules.js";
 import { diceQueue, takeResult, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus } from "./run-rules.js";
+import { findClickTarget } from "./ui.js";
+import { externalValues } from "./world-checks.js";
 
 const SETTLE = 400;
 const STEP_TIMEOUT = 15000;
@@ -245,6 +247,7 @@ class TestRun {
       }
       case "checkpoint": return {};
       case "wait": await wait(Math.min(Number(step.ms) || 0, STEP_TIMEOUT - 1000)); return {};
+      case "click": findClickTarget(step).click(); return {};   // a dialog it opens is answered by the next dialog step
       default: return { skipped: true };
     }
   }
@@ -312,7 +315,10 @@ class TestRun {
           error = err.message ?? String(err);
           console.error(`${MODULE_ID} | step ${index + 1}`, err);
         }
-        const checks = error ? [] : checkStep(this.test.expect?.[step.id], snapshotRun(this.setup), { ...step, ...record });
+        const expected = this.test.expect?.[step.id];
+        const stepRecord = { ...step, ...record };
+        const outside = error ? {} : await externalValues(expected, { aliases: this.setup.aliases, record: stepRecord }, n => this.notes.push(n));
+        const checks = error ? [] : checkStep(expected, snapshotRun(this.setup), stepRecord, outside);
         const status = stepStatus({ error, skipped: record.skipped && !checks.length, checks, missing: record.missing });
         if (record.note) this.notes.push(record.note);
         if (record.missing) this.notes.push(step.op === "chat" ? "no matching chat message" : "the dialog didn't appear");

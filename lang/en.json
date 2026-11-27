@@ -55,10 +55,13 @@
     "Expect": {
       "Add": "Add an expected value for this step",
       "Remove": "Remove this expected value",
+      "Pick": "Pick an element on screen: click it in its window to check what that kind of element shows",
+      "PickHint": "Click the element to check, in any open window. Escape cancels.",
       "Tick": "Expect this value after this step",
       "Pass": "Holds for the recording (it saw {value})",
       "Fail": "Doesn't hold for the recording (it saw {value})",
-      "Unknown": "The recording didn't see this value change, so it can't tell yet. The run will check it."
+      "Unknown": "The recording didn't see this value change, so it can't tell yet. The run will check it.",
+      "External": "Read when the test runs, after this step: screen:<Window> <css selector> (the matching elements' text, one per line), doc:<Type>[name=…].<path>, setting:<module>.<key>, api:<module>.<path>, or js:<expression>."
     },
     "Data": {
       "Menu": "Show data (JSON)",
@@ -111,7 +114,8 @@
       "dialog": "Answer a dialog",
       "chat": "Chat message appears",
       "checkpoint": "Checkpoint",
-      "wait": "Wait"
+      "wait": "Wait",
+      "click": "Click a button in a window"
     },
     "StepField": {
       "actor": "Actor",
@@ -130,14 +134,16 @@
       "changes": "Values",
       "status": "Condition",
       "active": "On",
-      "app": "Dialog class",
+      "app": "Window class",
       "title": "Title",
       "answer.button": "Button",
       "speaker": "Speaker",
       "messageType": "Message type",
       "rollType": "Roll type",
       "label": "Label",
-      "ms": "Milliseconds"
+      "ms": "Milliseconds",
+      "action": "Button (data-action)",
+      "rowLabel": "On the row"
     },
     "RollType": {
       "attack": "Attack",

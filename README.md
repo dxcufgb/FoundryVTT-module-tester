@@ -35,20 +35,25 @@ https://github.com/dxcufgb/FoundryVTT-module-tester/releases/latest/download/mod
   - **conditions**
   - **a token position** on a throwaway test scene
 - **Build and tear down:** **Build setup** creates the actors in a "Module Tester (run)" folder, with their items, slots and conditions, and places tokens on a test scene. **Tear down** deletes everything the build made and goes back to the scene you were on. Every document is recorded as it's created, so a build that fails halfway cleans up after itself, and the suite window offers teardown even after a reload. One setup can be in the world at a time.
-- **Recording:** with a test's setup built, press **Record** in its editor and play the test. A recording bar shows the latest steps, with **Pause**, **Checkpoint** (an empty step to check values at) and **Stop**. The recorder listens to what happens, not to mouse clicks:
-  - **actions:** activity use (with the final usage settings, such as the spell slot), every dnd5e roll (type, advantage, every die result), targeting, token moves, sheet edits, items added or removed, conditions switched
+- **Recording:** with a test's setup built, press **Record** in its editor and play the test. A recording bar shows the latest steps, with **Pause**, **Checkpoint** (an empty step to check values at) and **Stop**. The recorder listens to what happens, not to mouse positions:
+  - **actions:** activity use (with the final usage settings, such as the spell slot), every dnd5e roll (type, advantage, every die result), targeting, token moves, sheet edits, items added or removed, conditions switched, and **clicks on buttons in module windows** (any button with a `data-action`, named by the window's class, the action and, in a list, the row's label). Buttons on document sheets and in dialogs aren't recorded as clicks: their effects and answers are already steps.
   - **observations:** dialogs (with the button you pressed and the form's values) and chat messages
   
   After each burst of activity (an attack with its dialog, rolls and chat), the values of the test's actors that changed are stored on the burst's last step, such as `pc1.system.spells.spell1.value: 2 → 1`. Sheet edits made *during* an attack or spell count as its consequences, not as separate steps. Stopping adds the steps to the editor, where **Save** keeps them. Chat messages and templates made while the setup is in the world are deleted with it on teardown.
 - **Expected values:** in the Steps list, unfold a step's changed values and tick the ones the test should check after that step. Or press the check button on any step, checkpoints included, and enter your own:
   - **paths** into the test's actors (`pc1.system.attributes.ac.value`, `pc1.statuses`, `pc1.items.shield.uses.spent`), or into the step's own record (`step.rolls.0.total`, `step.answer.button`, `step.text` for chat). Path fields autocomplete from the setup, the live actors when the setup is built, and everything the recording saw change.
-  - **checks:** = ≠ > ≥ < ≤, contains (lists, text), matches (a regular expression), exists, absent.
+  - **anything else**, read when the test runs (the path field completes these too):
+    - `screen:<Window> <css selector>`: the text of the matching elements of an open window, one per line. `screen:SuiteApp .dxmt-folder .dxmt-name` contains `My folder`. No need to know the selector: click the crosshair next to the path, then click the element in its window (Escape cancels). The path then matches that kind of element in every row, and the check becomes "contains" the text it shows now; trim that text to the part you mean.
+    - `doc:<Type>[name=…].<path>`: any world document (Folder, JournalEntry, Item, Scene, ChatMessage…), found by a field. `doc:Folder[name=Notes]` exists.
+    - `setting:<module>.<key>.<path>` and `api:<module>.<path>`: a setting's value, a module API value.
+    - `js:<expression>`: a JavaScript expression (`await` allowed) that sees `game`, `actors` (alias → actor) and `step`.
+  - **checks:** = ≠ > ≥ < ≤, contains and doesn't contain (lists, text), matches (a regular expression), exists, absent.
   
-  Each expected value shows ✓ or ✗ for what the recording saw at that step, or ? when the recording never saw that value change; the run will check it then.
+  Each expected value shows ✓ or ✗ for what the recording saw at that step, or ? when the recording never saw that value change (and for the outside paths above); the run will check it then.
 - **Editing steps:** after recording (or without recording at all), the Steps list lets you:
   - **edit** a step (✎): its actor, item and activity (picked from the actor's items), targets, spell slot, roll type and skill / ability, token position, condition, the values a "Change values" step sets (paths autocomplete), a dialog's button, a chat message's speaker;
   - **move** it up or down (↑ ↓) and **remove** it (✕);
-  - **add** a step at the end: use an item or spell, roll, target, move a token, change values, condition on / off, remove an item, answer a dialog, chat message appears, checkpoint, or **wait** (a pause in milliseconds).
+  - **add** a step at the end: use an item or spell, roll, target, move a token, change values, condition on / off, remove an item, click a button in a window, answer a dialog, chat message appears, checkpoint, or **wait** (a pause in milliseconds).
   
   A new roll gets one d20 showing 10 (or random dice for damage); use **+ die** to add dice with set results, and empty a die's box to remove it.
 - **Optimise:** the ✨ button above the steps proposes clean-ups and lets you tick which to apply:

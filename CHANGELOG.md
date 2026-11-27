@@ -13,5 +13,9 @@
 - Fixed: a recorded sheet edit that ended its burst had its values replaced by the burst's diff. Its values now live in `values`.
 - Steering rolls: edit a roll step's dice, switch advantage / disadvantage / critical, or make it random, to decide what the replay rolls.
 - A failing step stops the run right there and leaves everything as it was (setting **Stop at the first failure**, on by default). The results window links the actors and offers Tear down.
+- Clicks on buttons in module windows are recorded and replayed (by window, button action and row label), so a module's own UI can be tested: the dialog a click opens is answered by the next dialog step.
+- Expected values beyond the test's actors: what an open window shows (`screen:`), world documents (`doc:`), settings (`setting:`), module API values (`api:`) and JavaScript expressions (`js:`), with autocomplete. New check: doesn't contain. The results window counts progress as tests finish.
+- Pick an element for a screen check: the crosshair next to an expected value's path lets you click the element in its window, and fills in its `screen:` path and current text.
+- An open suite window shows saves made through `api.saveSuite` straight away.
 - **Show data (JSON)** in the Actors directory's right-click menu and the actor sheet's header menu: the actor's values, flags, effects and items as live, formatted JSON.
 - Path fields complete as you type, one segment at a time like an IDE, with each suggestion's current value. They cover system fields, item data and every active module's flags.

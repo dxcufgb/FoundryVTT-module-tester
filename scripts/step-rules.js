@@ -162,6 +162,7 @@ export function describeStep(step) {
     case "chat": return `chat: ${step.speaker ?? "?"}${step.flavor ? ` — ${step.flavor}` : ""}`;
     case "checkpoint": return `checkpoint${step.label ? `: ${step.label}` : ""}`;
     case "wait": return `wait ${step.ms ?? 0} ms`;
+    case "click": return `click "${step.label ?? step.action}" in ${step.app}${step.rowLabel ? ` on "${step.rowLabel}"` : ""}`;
     default: return step.op ?? "?";
   }
 }

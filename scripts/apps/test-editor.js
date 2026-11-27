@@ -14,7 +14,9 @@ import { flattenPaths, completePath, valueHint } from "../paths.js";
 import { describeStep, D20_TYPES, setDieResult, setAdvantage, setCritical } from "../step-rules.js";
 import { PASSES, proposeOptimisations, applyOptimisations } from "../optimiser.js";
 import { currentRecording, snapshotRun } from "../recorder.js";
-import { OPS, OP_LABELS, checkValue, getPath, recordedValue, toggleExpectation, pruneExpectations } from "../expect-rules.js";
+import { OPS, OP_LABELS, checkValue, getPath, recordedValue, toggleExpectation, pruneExpectations, isExternal } from "../expect-rules.js";
+import { externalEntries } from "../world-checks.js";
+import { pickElement } from "../ui.js";
 import {
   ADDABLE, ROLL_TYPES, fieldsFor, newStep, setStepField, toggleInList, moveStep, addDie, removeDie, encodeItemRef
 } from "../step-forms.js";
@@ -76,6 +78,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       dxmtAddChange: TestEditor.#onAddChange,
       dxmtRemoveChange: TestEditor.#onRemoveChange,
       dxmtRemoveExpect: TestEditor.#onRemoveExpect,
+      dxmtPickElement: TestEditor.#onPickElement,
       dxmtClearSteps: TestEditor.#onClearSteps
     }
   };
@@ -207,11 +210,11 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
           changeCount: Object.keys(s.changes ?? {}).length,
           changesOpen: this.openChanges.has(s.id),
           expects: expects.map((e, k) => {
-            const { status, seen } = this.#expectStatus(i, e);
+            const st = this.#expectStatus(i, e);
             return {
               k, path: e.path, value: formatValue(e.value), needsValue: !["exists", "absent"].includes(e.op),
               ops: OPS.map(op => ({ op, label: OP_LABELS[op], selected: op === e.op })),
-              status, tooltip: this.#statusTooltip(status, seen)
+              status: st.status, tooltip: this.#statusTooltip(st)
             };
           })
         };
@@ -462,7 +465,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     const isExpect = input.name === "expPath";
     const stepIndex = Number(input.closest("[data-step]")?.dataset.step);
     let entries;
-    if (isExpect) entries = await this.#expectEntries(stepIndex);
+    if (isExpect) entries = [...await this.#expectEntries(stepIndex), ...externalEntries(input.value.trim())];
     else if (input.name === "chgPath") {
       // A sheet-edit step's paths point into its actor's data.
       const fx = this.test.setup.fixtures.find(f => f.alias === this.test.steps[stepIndex]?.actor);
@@ -487,6 +490,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** ✓ / ✗ / ? for one expectation, against what the recording saw at its step. */
   #expectStatus(stepIndex, exp) {
+    if (isExternal(exp.path)) return { status: "unknown", seen: "", external: true };
     const recorded = recordedValue(this.test.steps ?? [], stepIndex, exp.path ?? "");
     if (!exp.path || (!recorded.known && !["exists", "absent"].includes(exp.op))) return { status: "unknown", seen: "" };
     const pass = checkValue(recorded.known ? recorded.value : undefined, exp.op, exp.value);
@@ -498,13 +502,14 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     const step = this.test.steps[stepIndex];
     const exp = this.test.expect?.[step.id]?.[Number(row.dataset.exp)];
     if (!exp) return;
-    const { status, seen } = this.#expectStatus(stepIndex, exp);
+    const st = this.#expectStatus(stepIndex, exp);
     const icon = row.querySelector(".dxmt-exp-status");
-    icon.className = `dxmt-exp-status dxmt-${status}`;
-    icon.dataset.tooltip = this.#statusTooltip(status, seen);
+    icon.className = `dxmt-exp-status dxmt-${st.status}`;
+    icon.dataset.tooltip = this.#statusTooltip(st);
   }
 
-  #statusTooltip(status, seen) {
+  #statusTooltip({ status, seen, external }) {
+    if (external) return t("Expect.External");
     return status === "unknown" ? t("Expect.Unknown") : t(status === "pass" ? "Expect.Pass" : "Expect.Fail", { value: seen });
   }
 
@@ -766,6 +771,24 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     const step = this.test.steps[Number(target.closest("[data-step]").dataset.step)];
     this.test.expect[step.id]?.splice(Number(target.closest("[data-exp]").dataset.exp), 1);
     this.test.expect = pruneExpectations(this.test.expect, this.test.steps);
+    this.render();
+  }
+
+  /** Fills an expectation from an element the user clicks in another window: its screen path, "contains" its text. */
+  static async #onPickElement(event, target) {
+    const step = this.test.steps[Number(target.closest("[data-step]").dataset.step)];
+    const exp = this.test.expect?.[step.id]?.[Number(target.closest("[data-exp]").dataset.exp)];
+    if (!exp) return;
+    ui.notifications.info(t("Expect.PickHint"));
+    await this.minimize();                 // out of the way of the window being checked
+    const picked = await pickElement();
+    await this.maximize();
+    if (!picked) return;
+    exp.path = picked.path;
+    if (["eq", "ne", "exists", "absent"].includes(exp.op) || exp.value === null || exp.value === "") {
+      exp.op = "contains";
+      exp.value = picked.text;
+    }
     this.render();
   }
 

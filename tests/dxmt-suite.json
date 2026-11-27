@@ -2,465 +2,373 @@
   "folders": [
     {
       "id": "bCavzmHsALxuOGGt",
-      "name": "Basic tests",
-      "parent": null
-    },
-    {
-      "id": "SxWsaPFRsjO3olvO",
-      "name": "internal test folder",
+      "name": "Basic Module Tests",
       "parent": null
     }
   ],
   "module": "dxcufgbs-module-tester",
-  "revision": 14,
+  "revision": 86,
   "schema": 1,
   "tests": [
     {
-      "expect": {},
+      "expect": {
+        "0LOlXFBc": [
+          {
+            "op": "excludes",
+            "path": "screen:SuiteApp .dxmt-suite-body .dxmt-tree",
+            "value": "Internal test subfolder"
+          }
+        ],
+        "1v1Jx84e": [
+          {
+            "op": "excludes",
+            "path": "screen:SuiteApp .dxmt-suite-body .dxmt-tree",
+            "value": "Internal test in subfolder"
+          }
+        ],
+        "CpZg6j8N": [
+          {
+            "op": "excludes",
+            "path": "screen:SuiteApp .dxmt-suite-body .dxmt-tree",
+            "value": "Internal test in folder"
+          }
+        ],
+        "HnfgZcbx": [
+          {
+            "op": "contains",
+            "path": "screen:SuiteApp .dxmt-suite-body .dxmt-tree",
+            "value": "Internal test test 1"
+          }
+        ],
+        "KGtLPm0H": [
+          {
+            "op": "contains",
+            "path": "screen:SuiteApp .dxmt-suite-body .dxmt-tree",
+            "value": "Internal test in subfolder"
+          }
+        ],
+        "PEGkEH8B": [
+          {
+            "op": "excludes",
+            "path": "screen:SuiteApp .dxmt-suite-body .dxmt-tree",
+            "value": "Internal test folder"
+          }
+        ],
+        "S4I7QcCj": [
+          {
+            "op": "excludes",
+            "path": "screen:SuiteApp .dxmt-suite-body .dxmt-tree",
+            "value": "Internal test test 1"
+          }
+        ],
+        "g5qilLzC": [
+          {
+            "op": "contains",
+            "path": "screen:SuiteApp .dxmt-suite-body .dxmt-tree",
+            "value": "Internal test in folder"
+          }
+        ],
+        "h9aqobDR": [
+          {
+            "op": "contains",
+            "path": "screen:SuiteApp .dxmt-suite-body .dxmt-tree",
+            "value": "Internal test folder"
+          }
+        ],
+        "u485Rcfp": [
+          {
+            "op": "contains",
+            "path": "screen:SuiteApp .dxmt-suite-body .dxmt-tree",
+            "value": "Internal test subfolder"
+          }
+        ]
+      },
       "folder": "bCavzmHsALxuOGGt",
-      "id": "KCBhZuOlIgEwZrkC",
-      "name": "Create Folder",
+      "id": "VqTgGMzRWEkUiT8Z",
+      "name": "Create and remove folders and tests",
       "setup": {
         "fixtures": []
       },
-      "steps": []
-    },
-    {
-      "expect": {
-        "4QdL47IG": [
-          {
-            "op": "gte",
-            "path": "step.rolls.0.total",
-            "value": 20
-          }
-        ],
-        "lawJ05XJ": [
-          {
-            "op": "eq",
-            "path": "pc1.system.spells.spell1.value",
-            "value": 1
-          },
-          {
-            "op": "eq",
-            "path": "pc1.system.attributes.ac.value",
-            "value": 12
-          },
-          {
-            "op": "contains",
-            "path": "pc1.effects",
-            "value": "Shield"
-          },
-          {
-            "op": "eq",
-            "path": "pc1.system.attributes.ac.bonus",
-            "value": 5
-          }
-        ]
-      },
-      "folder": "bCavzmHsALxuOGGt",
-      "id": "m2accept000000aa",
-      "name": "M2 acceptance",
-      "setup": {
-        "fixtures": [
-          {
-            "alias": "pc1",
-            "effects": [],
-            "items": [
-              {
-                "alias": "wizard",
-                "overrides": [
-                  {
-                    "path": "system.levels",
-                    "value": 5
-                  }
-                ],
-                "source": {
-                  "kind": "uuid",
-                  "label": "Wizard (Classes (SRD))",
-                  "uuid": "Compendium.dnd5e.classes.Item.wZK2Q0rXB0AQo8h3"
-                }
-              },
-              {
-                "alias": "shield",
-                "overrides": [],
-                "source": {
-                  "kind": "uuid",
-                  "label": "Shield (Spells (SRD))",
-                  "uuid": "Compendium.dnd5e.spells.Item.z1mx84ONwkXKUZd7"
-                }
-              }
-            ],
-            "name": "Test Wizard",
-            "overrides": [
-              {
-                "path": "system.attributes.hp.value",
-                "value": 50
-              },
-              {
-                "path": "system.attributes.hp.max",
-                "value": 50
-              },
-              {
-                "path": "system.attributes.hp.temp",
-                "value": 0
-              },
-              {
-                "path": "system.attributes.ac.flat",
-                "value": 12
-              },
-              {
-                "path": "system.attributes.ac.calc",
-                "value": "flat"
-              },
-              {
-                "path": "system.attributes.exhaustion",
-                "value": 0
-              },
-              {
-                "path": "system.attributes.movement.walk",
-                "value": "30"
-              },
-              {
-                "path": "system.attributes.movement.fly",
-                "value": "0"
-              },
-              {
-                "path": "system.attributes.movement.swim",
-                "value": "0"
-              },
-              {
-                "path": "system.attributes.movement.climb",
-                "value": "0"
-              },
-              {
-                "path": "system.attributes.movement.burrow",
-                "value": "0"
-              },
-              {
-                "path": "system.abilities.str.value",
-                "value": 10
-              },
-              {
-                "path": "system.abilities.dex.value",
-                "value": 10
-              },
-              {
-                "path": "system.abilities.con.value",
-                "value": 10
-              },
-              {
-                "path": "system.abilities.int.value",
-                "value": 10
-              },
-              {
-                "path": "system.abilities.wis.value",
-                "value": 10
-              },
-              {
-                "path": "system.abilities.cha.value",
-                "value": 10
-              }
-            ],
-            "source": {
-              "kind": "blank"
-            },
-            "spellSlots": {
-              "spell1": {
-                "max": 4,
-                "value": 2
-              }
-            },
-            "token": {
-              "x": 1,
-              "y": 1
-            },
-            "type": "character"
-          },
-          {
-            "alias": "npc1",
-            "effects": [
-              "prone"
-            ],
-            "items": [],
-            "name": "",
-            "overrides": [],
-            "source": {
-              "kind": "uuid",
-              "label": "Goblin (Monsters (SRD))",
-              "uuid": "Compendium.dnd5e.monsters.Actor.TjWQOgI3A4UAl7lC"
-            },
-            "spellSlots": {},
-            "token": {
-              "x": 4,
-              "y": 1
-            },
-            "type": "npc"
-          }
-        ]
-      },
       "steps": [
         {
-          "id": "U5F6VSeU",
+          "action": "dxmtNewFolder",
+          "app": "SuiteApp",
+          "id": "6kPSJSFQ",
           "kind": "action",
-          "op": "target",
-          "targets": [
-            "pc1"
-          ]
-        },
-        {
-          "activity": {
-            "id": "dnd5eactivity000",
-            "name": "Attack",
-            "type": "attack"
-          },
-          "actor": "npc1",
-          "id": "3kvm3645",
-          "item": {
-            "id": "S6UTTLu0bEB32HNG",
-            "name": "Scimitar"
-          },
-          "kind": "action",
-          "op": "useActivity",
-          "targets": [
-            "pc1"
-          ],
-          "usage": {
-            "consume": {
-              "resources": [],
-              "spellSlot": false
-            },
-            "create": {
-              "measuredTemplate": false
-            },
-            "dxcufgbs-combat-suite": {
-              "spend": "attack"
-            },
-            "hasConsumption": false,
-            "scaling": false
-          }
-        },
-        {
-          "flavor": null,
-          "id": "BAac4Mwd",
-          "kind": "observation",
-          "messageType": "usage",
-          "op": "chat",
-          "rollType": null,
-          "speaker": "npc1",
-          "text": "Scimitar Martial Melee The Goblin attacks with its Scimitar. Attack Damage Action Instantaneous reach 5 ft Equipped Proficient"
+          "label": "New folder",
+          "op": "click",
+          "rowId": null,
+          "rowLabel": null
         },
         {
           "answer": {
-            "button": "normal",
+            "button": "ok",
             "values": {
-              "attackMode": "oneHanded",
-              "roll.0.situational": "",
-              "rollMode": "publicroll"
+              "name": "Internal test folder"
             }
           },
-          "app": "AttackRollConfigurationDialog",
-          "id": "mQMcsf6q",
+          "app": "DialogV2",
+          "id": "YVH68gVn",
           "kind": "observation",
           "op": "dialog",
-          "title": "Attack Roll"
+          "title": "New folder"
         },
         {
-          "activity": {
-            "id": "dnd5eactivity000",
-            "name": "Attack",
-            "type": "attack"
-          },
-          "actor": "npc1",
-          "id": "4QdL47IG",
-          "item": {
-            "id": "S6UTTLu0bEB32HNG",
-            "name": "Scimitar"
-          },
+          "id": "h9aqobDR",
+          "kind": "checkpoint",
+          "label": "folder \"Internal test folder\" is created",
+          "op": "checkpoint"
+        },
+        {
+          "action": "dxmtNewFolder",
+          "app": "SuiteApp",
+          "id": "Ta4HdXby",
           "kind": "action",
-          "op": "roll",
-          "rolls": [
-            {
-              "dice": [
-                {
-                  "faces": 20,
-                  "results": [
-                    19
-                  ]
-                }
-              ],
-              "formula": "1d20 + 2 + 2",
-              "total": 23
-            }
-          ],
-          "type": "attack"
+          "label": "New folder",
+          "op": "click",
+          "rowId": null,
+          "rowLabel": "Internal test folder"
         },
         {
           "answer": {
-            "button": "critical",
+            "button": "ok",
             "values": {
-              "roll.0.situational": "",
-              "rollMode": "publicroll"
+              "name": "Internal test subfolder"
             }
           },
-          "app": "DamageRollConfigurationDialog",
-          "id": "UcX4iawT",
+          "app": "DialogV2",
+          "id": "ifAc1VVT",
           "kind": "observation",
           "op": "dialog",
-          "title": "Damage Roll"
+          "title": "New folder"
         },
         {
-          "activity": {
-            "id": "dnd5eactivity000",
-            "name": "Attack",
-            "type": "attack"
-          },
-          "actor": "npc1",
-          "changes": {
-            "pc1.effects": {
-              "from": [],
-              "to": [
-                "Prone",
-                "Unconscious"
-              ]
-            },
-            "pc1.statuses": {
-              "from": [],
-              "to": [
-                "incapacitated",
-                "prone",
-                "unconscious"
-              ]
-            },
-            "pc1.system.attributes.init.roll.mode": {
-              "from": 0,
-              "to": -1
-            },
-            "pc1.system.attributes.init.roll.modeCounts.advantages.count": {
-              "from": null,
-              "to": 0
-            },
-            "pc1.system.attributes.init.roll.modeCounts.advantages.suppressed": {
-              "from": null,
-              "to": false
-            },
-            "pc1.system.attributes.init.roll.modeCounts.disadvantages.count": {
-              "from": null,
-              "to": 1
-            },
-            "pc1.system.attributes.init.roll.modeCounts.disadvantages.suppressed": {
-              "from": null,
-              "to": false
-            },
-            "pc1.system.attributes.init.score": {
-              "from": 10,
-              "to": 5
-            }
-          },
-          "id": "QOVYFVpM",
-          "item": {
-            "id": "S6UTTLu0bEB32HNG",
-            "name": "Scimitar"
-          },
-          "kind": "action",
-          "op": "roll",
-          "rolls": [
-            {
-              "dice": [
-                {
-                  "faces": 6,
-                  "results": [
-                    1,
-                    3
-                  ]
-                }
-              ],
-              "formula": "2d6 + 2",
-              "total": 6
-            }
-          ],
-          "type": "damage"
+          "id": "u485Rcfp",
+          "kind": "checkpoint",
+          "label": "subfolder \"Internal test subfolder\" is created",
+          "op": "checkpoint"
         },
         {
-          "activity": {
-            "id": "dnd5eactivity000",
-            "name": "Use",
-            "type": "utility"
-          },
-          "actor": "pc1",
-          "id": "DnTS8B9p",
-          "item": {
-            "alias": "shield"
-          },
+          "action": "dxmtNewTest",
+          "app": "SuiteApp",
+          "id": "3b4eWFfN",
           "kind": "action",
-          "op": "useActivity",
-          "targets": [
-            "pc1"
-          ],
-          "usage": {
-            "consume": {
-              "resources": [],
-              "spellSlot": true
-            },
-            "create": {
-              "measuredTemplate": false
-            },
-            "dxcufgbs-combat-suite": {
-              "spend": "reaction"
-            },
-            "hasConsumption": true,
-            "scaling": 0,
-            "spell": {
-              "slot": "spell1"
-            }
-          }
+          "label": "New test",
+          "op": "click",
+          "rowId": null,
+          "rowLabel": null
         },
         {
           "answer": {
-            "button": "use",
+            "button": "ok",
             "values": {
-              "spell.slot": "spell1"
+              "name": "Internal test test 1"
             }
           },
-          "app": "ActivityUsageDialog",
-          "id": "Y7bmVU5l",
+          "app": "DialogV2",
+          "id": "utNrkdTz",
           "kind": "observation",
           "op": "dialog",
-          "title": "Shield"
+          "title": "New test"
         },
         {
-          "changes": {
-            "pc1.effects": {
-              "from": [
-                "Prone",
-                "Unconscious"
-              ],
-              "to": [
-                "Prone",
-                "Shield",
-                "Unconscious"
-              ]
-            },
-            "pc1.system.attributes.ac.bonus": {
-              "from": 0,
-              "to": 5
-            },
-            "pc1.system.attributes.ac.value": {
-              "from": 10,
-              "to": 15
-            },
-            "pc1.system.spells.spell1.value": {
-              "from": 2,
-              "to": 1
+          "id": "HnfgZcbx",
+          "kind": "checkpoint",
+          "label": "test \"Internal test test 1\" is created",
+          "op": "checkpoint"
+        },
+        {
+          "action": "dxmtNewTest",
+          "app": "SuiteApp",
+          "id": "sgx9Qhkj",
+          "kind": "action",
+          "label": "New test",
+          "op": "click",
+          "rowId": null,
+          "rowLabel": "Internal test folder"
+        },
+        {
+          "answer": {
+            "button": "ok",
+            "values": {
+              "name": "Internal test in folder"
             }
           },
-          "flavor": null,
-          "id": "lawJ05XJ",
+          "app": "DialogV2",
+          "id": "2FcUJsqx",
           "kind": "observation",
-          "messageType": "usage",
-          "op": "chat",
-          "rollType": null,
-          "speaker": "pc1",
-          "text": "Shield 1st Level • Abjuration An invisible barrier of magical force appears and protects you. Until the start of your next turn, you have a +5 bonus to AC, including against the triggering attack, and"
+          "op": "dialog",
+          "title": "New test"
+        },
+        {
+          "id": "g5qilLzC",
+          "kind": "checkpoint",
+          "label": "test in the folder \"Internal test in folder\" is created",
+          "op": "checkpoint"
+        },
+        {
+          "action": "dxmtNewTest",
+          "app": "SuiteApp",
+          "id": "AqvwJf30",
+          "kind": "action",
+          "label": "New test",
+          "op": "click",
+          "rowId": null,
+          "rowLabel": "Internal test subfolder"
+        },
+        {
+          "answer": {
+            "button": "ok",
+            "values": {
+              "name": "Internal test in subfolder"
+            }
+          },
+          "app": "DialogV2",
+          "id": "HXkg7J3W",
+          "kind": "observation",
+          "op": "dialog",
+          "title": "New test"
+        },
+        {
+          "id": "KGtLPm0H",
+          "kind": "checkpoint",
+          "label": "test in the subfolder \"Internal test in subfolder\" is created",
+          "op": "checkpoint"
+        },
+        {
+          "action": "dxmtDelete",
+          "app": "SuiteApp",
+          "id": "zeunWyRt",
+          "kind": "action",
+          "label": "Delete",
+          "op": "click",
+          "rowId": null,
+          "rowLabel": "Internal test in subfolder"
+        },
+        {
+          "answer": {
+            "button": "yes",
+            "values": {}
+          },
+          "app": "DialogV2",
+          "id": "O03OQhwn",
+          "kind": "observation",
+          "op": "dialog",
+          "title": "Delete"
+        },
+        {
+          "id": "1v1Jx84e",
+          "kind": "checkpoint",
+          "label": "test \"Internal test in subfolder\" is removed",
+          "op": "checkpoint"
+        },
+        {
+          "action": "dxmtDelete",
+          "app": "SuiteApp",
+          "id": "8ioKOHjR",
+          "kind": "action",
+          "label": "Delete",
+          "op": "click",
+          "rowId": null,
+          "rowLabel": "Internal test in folder"
+        },
+        {
+          "answer": {
+            "button": "yes",
+            "values": {}
+          },
+          "app": "DialogV2",
+          "id": "rUqKnFRS",
+          "kind": "observation",
+          "op": "dialog",
+          "title": "Delete"
+        },
+        {
+          "id": "CpZg6j8N",
+          "kind": "checkpoint",
+          "label": "test \"Internal test in folder\" is removed",
+          "op": "checkpoint"
+        },
+        {
+          "action": "dxmtDelete",
+          "app": "SuiteApp",
+          "id": "impS5cfG",
+          "kind": "action",
+          "label": "Delete",
+          "op": "click",
+          "rowId": null,
+          "rowLabel": "Internal test test 1"
+        },
+        {
+          "answer": {
+            "button": "yes",
+            "values": {}
+          },
+          "app": "DialogV2",
+          "id": "NE3MZaXF",
+          "kind": "observation",
+          "op": "dialog",
+          "title": "Delete"
+        },
+        {
+          "id": "S4I7QcCj",
+          "kind": "checkpoint",
+          "label": "test \"Internal test test 1\" is removed",
+          "op": "checkpoint"
+        },
+        {
+          "action": "dxmtDelete",
+          "app": "SuiteApp",
+          "id": "dz7za4EU",
+          "kind": "action",
+          "label": "Delete",
+          "op": "click",
+          "rowId": null,
+          "rowLabel": "Internal test subfolder"
+        },
+        {
+          "answer": {
+            "button": "yes",
+            "values": {}
+          },
+          "app": "DialogV2",
+          "id": "sF4li0TI",
+          "kind": "observation",
+          "op": "dialog",
+          "title": "Delete"
+        },
+        {
+          "id": "0LOlXFBc",
+          "kind": "checkpoint",
+          "label": "subfolder \"Internal test subfolder\" is removed",
+          "op": "checkpoint"
+        },
+        {
+          "action": "dxmtDelete",
+          "app": "SuiteApp",
+          "id": "AMlI5Taa",
+          "kind": "action",
+          "label": "Delete",
+          "op": "click",
+          "rowId": null,
+          "rowLabel": "Internal test folder"
+        },
+        {
+          "answer": {
+            "button": "yes",
+            "values": {}
+          },
+          "app": "DialogV2",
+          "id": "7qS0PGEc",
+          "kind": "observation",
+          "op": "dialog",
+          "title": "Delete"
+        },
+        {
+          "id": "PEGkEH8B",
+          "kind": "checkpoint",
+          "label": "folder \"Internal test folder\" is removed",
+          "op": "checkpoint"
         }
       ]
     }

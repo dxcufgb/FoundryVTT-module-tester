@@ -199,6 +199,7 @@
         <div class="dxmt-expect" data-exp="{{k}}">
           <i class="dxmt-exp-status dxmt-{{status}}" data-tooltip="{{tooltip}}"></i>
           <input type="text" name="expPath" value="{{path}}" list="{{@root.pathListId}}" autocomplete="off" spellcheck="false" placeholder="pc1.system.attributes.hp.value">
+          <a data-action="dxmtPickElement" data-tooltip="DXMT.Expect.Pick"><i class="fa-solid fa-crosshairs"></i></a>
           <select name="expOp">{{#each ops}}<option value="{{op}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
           {{#if needsValue}}<input type="text" name="expValue" value="{{value}}" placeholder="{{localize "DXMT.Editor.ValuePlaceholder"}}">{{/if}}
           <a data-action="dxmtRemoveExpect" data-tooltip="DXMT.Expect.Remove"><i class="fa-solid fa-xmark"></i></a>
