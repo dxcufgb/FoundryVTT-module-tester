@@ -2,7 +2,7 @@
 // Every document made is recorded in the world setting `run` as soon as it exists, so a build that fails halfway,
 // or a page reload, still leaves a record of what to delete.
 import { MODULE_ID } from "./suite.js";
-import { fixtureCreateData, itemCreateData, slotChanges, setupProblems } from "./fixture-rules.js";
+import { fixtureCreateData, itemCreateData, slotChanges, setupProblems, setPath } from "./fixture-rules.js";
 
 export const RUN_SETTING = "run";
 const RUN_NAME = "Module Tester (run)";
@@ -56,12 +56,20 @@ export async function buildSetup(test, moduleId) {
       await track(actor);
       run.aliases[fx.alias] = actor.uuid;
 
-      // Items: one batch per actor, in the order listed, so aliases line up with what was created.
+      // Items: one batch per actor, each tagged with its alias and matched back by that tag. Foundry doesn't promise to
+      // return them in the order given, and other modules may add items of their own in the same batch.
       const itemData = [];
-      for (const item of fx.items ?? []) itemData.push(itemCreateData(item, await resolve(item.source)));
+      for (const item of fx.items ?? []) {
+        const data = itemCreateData(item, await resolve(item.source));
+        setPath(data, `flags.${MODULE_ID}.fixtureAlias`, item.alias);
+        itemData.push(data);
+      }
       if (itemData.length) {
         const created = await actor.createEmbeddedDocuments("Item", itemData);
-        fx.items.forEach((item, i) => { if (created[i]) run.aliases[`${fx.alias}.${item.alias}`] = created[i].uuid; });
+        for (const item of fx.items) {
+          const doc = created.find(d => d.getFlag(MODULE_ID, "fixtureAlias") === item.alias);
+          if (doc) run.aliases[`${fx.alias}.${item.alias}`] = doc.uuid;
+        }
       }
       // Slots after the items: a class item changes the computed maximum.
       const slots = slotChanges(fx.spellSlots);

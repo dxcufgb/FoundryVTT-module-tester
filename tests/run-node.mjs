@@ -520,4 +520,10 @@ assert.ok(opt.expect.g.some(x => x.path === "pc1.system.attributes.hp.value" && 
 assert.equal(rec.steps.length, 11);                                                            // the original is untouched
 assert.equal(applyOptimisations(rec, props, new Set()).steps.length, 11);
 
+{ // a value that went away is suggested as "absent", since the live read gives undefined
+  const gone = proposeOptimisations({ steps: [{ id: "x", kind: "action", op: "useActivity", changes: { "pc1.items.potion.quantity": { from: 1, to: null } } }], expect: {} })
+    .filter(p => p.pass === "suggest");
+  const t = applyOptimisations({ steps: [{ id: "x" }], expect: {} }, gone, new Set(gone.map(p => p.id)));
+  assert.deepEqual(t.expect.x, [{ path: "pc1.items.potion.quantity", op: "absent", value: null }]);
+}
 console.log("optimiser: all checks passed");

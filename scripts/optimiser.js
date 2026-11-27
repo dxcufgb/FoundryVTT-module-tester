@@ -126,7 +126,9 @@ function suggestChecks(test) {
     });
     for (const [path, change] of Object.entries(s.changes ?? {})) {
       if (already.has(path) || NOISE.test(path) || change?.to === undefined) continue;
-      add(path, "eq", change.to, IMPORTANT.test(path));
+      // A value that went away (an item used up and deleted) is checked as absent: the live read gives undefined, not null.
+      if (change.to === null) add(path, "absent", null, IMPORTANT.test(path));
+      else add(path, "eq", change.to, IMPORTANT.test(path));
     }
     if (s.op === "roll" && typeof s.rolls?.[0]?.total === "number" && !already.has("step.rolls.0.total")) {
       add("step.rolls.0.total", "eq", s.rolls[0].total, false);
