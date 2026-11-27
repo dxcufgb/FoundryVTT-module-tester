@@ -19,3 +19,7 @@
 - An open suite window shows saves made through `api.saveSuite` straight away.
 - **Show data (JSON)** in the Actors directory's right-click menu and the actor sheet's header menu: the actor's values, flags, effects and items as live, formatted JSON.
 - Path fields complete as you type, one segment at a time like an IDE, with each suggestion's current value. They cover system fields, item data and every active module's flags.
+- Fixed: with two or more tokens, a build could give each fixture the other one's token alias (`pc1.token` on the NPC's token). Tokens are now matched to their actor.
+- Fixed: dnd5e saving throws recorded as "SavingThrow" couldn't be replayed.
+- Fixed: a roll window a module opens by itself (the Combat Suite's attack roll) was closed in replay, which cancelled the roll. It's now rolled the way the recording rolled it.
+- Fixed: a roll step that rolled by itself dropped the recorded dice queued for the rolls after it (the damage after an attack), so they came out random.

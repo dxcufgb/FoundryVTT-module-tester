@@ -84,7 +84,11 @@ export async function buildSetup(test, moduleId) {
         tokens.push(token.toObject());
       }
       const created = await scene.createEmbeddedDocuments("Token", tokens);
-      placed.forEach(([fx], i) => { if (created[i]) run.aliases[`${fx.alias}.token`] = created[i].uuid; });
+      // By actor, not by position in the list: Foundry doesn't promise to return them in the order given.
+      for (const [fx, actor] of placed) {
+        const token = created.find(t => t.actorId === actor.id);
+        if (token) run.aliases[`${fx.alias}.token`] = token.uuid;
+      }
       await scene.view();
     }
     await saveRun(run);

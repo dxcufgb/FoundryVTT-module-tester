@@ -174,6 +174,13 @@ class TestRun {
     const step = this.test.steps.slice(this.index).find(s => s.op === "dialog" && !this.consumed.has(s.id)
       && s.app === app.constructor.name);
     setTimeout(() => {
+      // A roll dialog a module opened by itself (the optimiser folded its answer into the roll step): roll it the
+      // way the next roll step was recorded, instead of closing it, which would cancel the roll.
+      const roll = !step?.answer && /RollConfigurationDialog$/.test(app.constructor.name)
+        && this.test.steps.slice(this.index).find(s => s.op === "roll");
+      const how = roll && (roll.type === "damage" ? (roll.critical ? "critical" : "normal") : (roll.advantageMode > 0 ? "advantage" : roll.advantageMode < 0 ? "disadvantage" : "normal"));
+      const press = how && element.querySelector(`button[data-action="${how}"], button[name="${how}"]`);
+      if (press) return press.click();
       if (!step?.answer) {
         this.notes.push(`closed an unexpected dialog: ${app.title}`);
         return app.close();
@@ -254,18 +261,23 @@ class TestRun {
 
   async #roll(step, index, actor) {
     // A roll the previous action already made by itself is claimed, not rolled again.
-    const auto = this.rolls.find(r => !r.claimed && r.type === step.type && r.actor === step.actor);
+    const find = () => this.rolls.find(r => !r.claimed && r.type === step.type && r.actor === step.actor);
+    let auto = find();
+    if (!auto) { await this.settle(); auto = find(); }   // a module's own roll can come a moment later
     if (auto) {
       auto.claimed = true;
       return { rolls: auto.rolls.filter(r => r._evaluated).map(rollRecord), claimed: true };
     }
-    this.queue = diceQueue(step);
+    // Its dice may already head the queue (served from the use before it); keep the dice queued behind them too,
+    // for a roll the module makes next by itself (the damage after its attack).
+    const own = diceQueue(step);
+    if (JSON.stringify(this.queue.slice(0, own.length)) !== JSON.stringify(own)) this.queue = own;
     const before = this.rolls.length;
     const answer = this.#configAnswer(index);
     const adv = advantageConfig(step.advantageMode);
     const dialog = { configure: false };
     const activity = step.activity ? this.#activity(this.#item(actor, step.item), step.activity) : null;
-    switch (step.type) {
+    switch (step.type?.replace(/^./, c => c.toLowerCase())) {   // dnd5e names the save hook "SavingThrow"
       case "attack":
         if (!activity) throw new Error(`no attack for ${step.actor}`);
         const attackMode = step.attackMode ?? answer?.values?.attackMode;   // on the step once the optimiser folded the dialog
