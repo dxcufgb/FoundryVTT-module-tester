@@ -81,7 +81,7 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
   (no Dice So Nice animations) and restored after. Dice: a non-interactive `dxmt` fulfillment method is `defaultMethod` during
   a run (DiceTerm calls `diceConfiguration[die] || defaultMethod`; a handler returning undefined leaves the die
   random). A use step pre-queues the dice of the roll steps after it, and a roll the action made by itself is
-  claimed by the matching roll step instead of rolled again. Uses and rolls replay with `configure: false`
+  claimed by the matching roll step instead of rolled again. A use step's recorded `templates` are placed by swapping dnd5e's `AbilityTemplate#drawPreview` for the duration of the use (`placingTemplates`). Uses and rolls replay with `configure: false`
   (`subsequentActions: false` on uses); the dialog step before a roll supplies attack mode / critical. Other dialogs
   are answered at render from the next matching dialog step; unrecorded ones are closed and noted. Each step
   settles (no watched hook for `SETTLE` ms) before its expectations are checked against `snapshotRun`.

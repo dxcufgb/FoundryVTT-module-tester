@@ -43,6 +43,24 @@ async function closingPrompts(result, phase, fn) {
 }
 
 /** A dialog or prompt just opened (not a sheet, not one of this module's own windows). */
+/**
+ * Runs `fn` with dnd5e's template placement answered from the recording: each template the activity wants placed is
+ * created where the recorded one went, without waiting for the mouse. One the recording didn't place is skipped.
+ */
+async function placingTemplates(placements, fn) {
+  const AbilityTemplate = globalThis.dnd5e?.canvas?.AbilityTemplate;
+  if (!placements?.length || !AbilityTemplate) return fn();
+  const queue = structuredClone(placements);
+  const original = AbilityTemplate.prototype.drawPreview;
+  AbilityTemplate.prototype.drawPreview = function () {
+    const at = queue.shift();
+    if (!at) return Promise.resolve(null);
+    this.document.updateSource(at);
+    return canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [this.document.toObject()]);
+  };
+  try { return await fn(); } finally { AbilityTemplate.prototype.drawPreview = original; }
+}
+
 function isPrompt(app, options) {
   if (!options?.isFirstRender || app.document || /^(SuiteApp|TestEditor|RecorderBar|ResultsApp|DataViewer)$/.test(app.constructor.name)) return false;
   for (let c = app.constructor; c?.name; c = Object.getPrototypeOf(c)) {
@@ -221,7 +239,8 @@ class TestRun {
           if (next.kind === "action" && next.op !== "roll") break;
           if (next.op === "roll") this.queue.push(...diceQueue(next));
         }
-        const results = await activity.use({ ...structuredClone(step.usage ?? {}), subsequentActions: false }, { configure: false }, {});
+        const results = await placingTemplates(step.templates, () =>
+          activity.use({ ...structuredClone(step.usage ?? {}), subsequentActions: false }, { configure: false }, {}));
         return { usage: step.usage, message: !!results?.message };
       }
       case "roll": return this.#roll(step, index, actor);

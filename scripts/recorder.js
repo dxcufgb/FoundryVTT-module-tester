@@ -85,7 +85,8 @@ export class Recording {
     on("renderApplicationV2", this.#onRender);
     on("closeApplicationV2", app => { if (this.dialogs.delete(app)) this.#touch(); });
     on("createChatMessage", this.#onChat);
-    for (const type of ["MeasuredTemplate", "Combat"]) on(`create${type}`, doc => trackInRun(doc.uuid));
+    on("createMeasuredTemplate", doc => { trackInRun(doc.uuid); this.#onTemplate(doc); });
+    on("createCombat", doc => trackInRun(doc.uuid));
     // Buttons in module windows (data-action). Capture phase: the step is in before whatever the click opens.
     this.onClick = event => {
       if (this.paused) return;
@@ -189,6 +190,13 @@ export class Recording {
     const { event, ...rest } = usage ?? {};
     step.usage = plainData(rest);
     this.#touch();
+  }
+
+  /** A template placed while an activity is being used: where it went, so the replay places it there too. */
+  #onTemplate(doc) {
+    const step = [...this.useSteps.values()].at(-1);
+    if (!step) return;
+    (step.templates ??= []).push({ x: doc.x, y: doc.y, direction: doc.direction, distance: doc.distance });
   }
 
   #onRoll(rolls, config) {

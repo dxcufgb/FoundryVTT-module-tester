@@ -23,3 +23,4 @@
 - Fixed: dnd5e saving throws recorded as "SavingThrow" couldn't be replayed.
 - Fixed: a roll window a module opens by itself (the Combat Suite's attack roll) was closed in replay, which cancelled the roll. It's now rolled the way the recording rolled it.
 - Fixed: a roll step that rolled by itself dropped the recorded dice queued for the rolls after it (the damage after an attack), so they came out random.
+- Templates: a template placed while using an activity is recorded with the use (`templates`: position, direction, size), and the replay places it there without waiting for the mouse (dnd5e).
