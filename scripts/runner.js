@@ -360,6 +360,7 @@ class TestRun {
         return this.chats.splice(i, 1)[0];
       }
       case "combat": return this.#combat(step);
+      case "rest": await actor[step.rest === "long" ? "longRest" : "shortRest"]({ dialog: false, chat: false }); return { rest: step.rest };
       case "checkpoint": return {};
       case "wait": await wait(Math.min(Number(step.ms) || 0, STEP_TIMEOUT - 1000)); return {};
       case "click": findClickTarget(step).click(); return {};   // a dialog it opens is answered by the next dialog step
@@ -406,7 +407,7 @@ class TestRun {
     if (JSON.stringify(this.queue.slice(0, own.length)) !== JSON.stringify(own)) this.queue = frontLoad(this.queue, own);
     const before = this.rolls.length;
     const answer = this.#configAnswer(index);
-    const adv = advantageConfig(step.advantageMode);
+    const adv = { ...advantageConfig(step.advantageMode), ...(step.target ? { target: step.target } : {}) };
     const dialog = { configure: false };
     const activity = step.activity ? this.#activity(this.#item(actor, step.item), step.activity) : null;
     switch (step.type?.replace(/^./, c => c.toLowerCase())) {   // dnd5e names the save hook "SavingThrow"

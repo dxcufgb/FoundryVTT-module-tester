@@ -89,6 +89,12 @@ export class Recording {
     on("createMeasuredTemplate", doc => { trackInRun(doc.uuid); this.#onTemplate(doc); });
     on("createCombat", doc => trackInRun(doc.uuid));
     on("updateCombat", this.#onCombat);
+    on("dnd5e.restCompleted", (actor, result) => {
+      const alias = this.#aliasOf(actor);
+      if (!alias) return;
+      this.inAction = true;
+      this.#push({ kind: "action", op: "rest", actor: alias, rest: result?.longRest ? "long" : "short" });
+    });
     on("deleteCombat", combat => this.combats.delete(combat.id) && this.#push({ kind: "action", op: "combat", do: "end" }));
     // Buttons in module windows (data-action). Capture phase: the step is in before whatever the click opens.
     this.onClick = event => {
@@ -258,6 +264,8 @@ export class Recording {
     for (const key of ["ability", "skill", "tool"]) if (config[key]) step[key] = config[key];
     const mode = rolls[0]?.options?.advantageMode;
     if (mode) step.advantageMode = mode;
+    const dc = config.target ?? rolls[0]?.options?.target;   // a check or save against a DC
+    if (dc) step.target = dc;
     this.#push(step);
     this.pendingRolls.push({ step, rolls });
   }
