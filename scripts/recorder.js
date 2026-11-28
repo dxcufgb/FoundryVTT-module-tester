@@ -97,6 +97,18 @@ export class Recording {
       if (target) this.#push({ kind: "action", op: "click", ...target });
     };
     document.addEventListener("click", this.onClick, true);
+    // A left click on the canvas while something asks for one (more listeners than when the recording started: a
+    // teleport's destination, a wall's points) answers the latest use: logged on its step in grid squares (`clicks`),
+    // and sent to the canvas again in the replay. Plain clicks (selecting a token) aren't.
+    this.onCanvasClick = ev => {
+      if (this.paused || ev.button !== 0 || canvas.stage.listenerCount("pointerdown") <= this.canvasListeners) return;
+      const use = this.steps.findLast(s => s.op === "useActivity");
+      if (!use) return;
+      const p = ev.getLocalPosition(canvas.stage), size = canvas.grid?.size || 100;
+      (use.clicks ??= []).push({ x: Math.round(p.x / size * 100) / 100, y: Math.round(p.y / size * 100) / 100 });
+    };
+    canvas.stage?.on("pointerdown", this.onCanvasClick);
+    this.canvasListeners = canvas.stage?.listenerCount("pointerdown") ?? 0;
     // Every die rolled from now on comes through here (a module's plain formula rolls too, which no dnd5e hook shows),
     // and is logged on the activity use it follows, so the replay can serve the same dice in the same order.
     this.prevMethod = CONFIG.Dice.fulfillment.defaultMethod;
@@ -121,6 +133,7 @@ export class Recording {
     for (const [name, id] of this.hooks) Hooks.off(name, id);
     this.hooks = [];
     document.removeEventListener("click", this.onClick, true);
+    canvas.stage?.off("pointerdown", this.onCanvasClick);
     if (CONFIG.Dice.fulfillment.defaultMethod === "dxmtRecord") CONFIG.Dice.fulfillment.defaultMethod = this.prevMethod;
     delete CONFIG.Dice.fulfillment.methods.dxmtRecord;
     active = null;

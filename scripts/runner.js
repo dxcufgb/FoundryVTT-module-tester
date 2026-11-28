@@ -94,6 +94,44 @@ export async function placingTokens(fn) {
   try { return await fn(); } finally { TP.place = original; if (CB) CB.select = select; Hooks.off("createActor", hook); }
 }
 
+/**
+ * Answers canvas clicks a use asks for (a teleport's destination): each time something new listens for a click on the
+ * canvas, sends it the next point ({x, y} in grid squares; `next` may be a list or a function giving the next one).
+ */
+export async function clickingCanvas(next, fn) {
+  const points = typeof next === "function" ? next : (list => () => list.shift())([...(next ?? [])]);
+  const stage = canvas.stage;
+  if (!stage || !(typeof next === "function" || next?.length)) return fn();
+  const base = stage.listenerCount("pointerdown");
+  let done = false, waiting = false;
+  const pump = async () => {
+    while (!done) {
+      await wait(150);
+      if (done || stage.listenerCount("pointerdown") <= base || waiting) continue;
+      const p = points();
+      if (!p) return;
+      const size = canvas.grid?.size || 100;
+      const ev = new PIXI.FederatedPointerEvent(canvas.app.renderer.events.rootBoundary);
+      ev.type = "pointerdown"; ev.button = 0; ev.pointerType = "mouse";
+      ev.global.copyFrom(stage.toGlobal({ x: p.x * size, y: p.y * size }));
+      waiting = true;
+      try { stage.emit("pointerdown", ev); } catch (err) { console.warn(`${MODULE_ID} | canvas click`, err); }
+      // The next click waits until that listener is gone (the pick ended) and a new one comes, or goes to the same pick
+      // when it refused this one (out of range) and is still listening after 1.5 s.
+      for (let t = 0; t < 15 && !done && stage.listenerCount("pointerdown") > base; t++) await wait(100);
+      waiting = false;
+    }
+  };
+  pump();
+  try { return await fn(); } finally {
+    // A pick may open just after the use returns (a module's on-use action, Misty Step's teleport): keep answering for
+    // a moment, and while one is open (at most 5 s).
+    await wait(500);
+    for (let t = 0; t < 50 && stage.listenerCount("pointerdown") > base; t++) await wait(100);
+    done = true;
+  }
+}
+
 function isPrompt(app, options) {
   if (!options?.isFirstRender || app.document || /^(SuiteApp|TestEditor|RecorderBar|ResultsApp|DataViewer)$/.test(app.constructor.name)) return false;
   for (let c = app.constructor; c?.name; c = Object.getPrototypeOf(c)) {
@@ -289,8 +327,8 @@ class TestRun {
         // Roll steps after it make its rolls themselves; without any (a test that only logs the dice), the use rolls what
         // it rolls when used by hand (dnd5e's subsequent actions), served from the dice log.
         const ownRolls = this.test.steps.slice(index + 1).find(n => n.kind === "action" && n.op !== "roll" ? true : n.op === "roll")?.op === "roll";
-        const results = await placingTokens(() => placingTemplates(step.templates, () =>
-          activity.use({ ...structuredClone(step.usage ?? {}), ...(ownRolls ? { subsequentActions: false } : {}) }, { configure: false }, {})));
+        const results = await clickingCanvas(step.clicks, () => placingTokens(() => placingTemplates(step.templates, () =>
+          activity.use({ ...structuredClone(step.usage ?? {}), ...(ownRolls ? { subsequentActions: false } : {}) }, { configure: false }, {}))));
         return { usage: step.usage, message: !!results?.message };
       }
       case "roll": return this.#roll(step, index, actor);
