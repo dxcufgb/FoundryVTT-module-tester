@@ -75,8 +75,23 @@ export async function placingTokens(fn) {
     return (config.tokens ?? []).map((prototypeToken, i) => ({ prototypeToken, rotation: 0,
       x: (origin?.document?.x ?? origin?.x ?? 0) + (i + 1) * size, y: (origin?.document?.y ?? origin?.y ?? 0) + size }));
   };
+  // A summon or transform by CR asks for a creature in dnd5e's Compendium Browser: take the first one it lists.
+  const CB = globalThis.dnd5e?.applications?.CompendiumBrowser;
+  const select = CB?.select;
+  if (CB) CB.select = options => new Promise(resolve => {
+    const browser = new CB(options);
+    browser.addEventListener("close", () => resolve(browser.selected?.size ? browser.selected : null), { once: true });
+    browser.render({ force: true }).then(async () => {
+      for (let i = 0; i < 50; i++) {
+        const first = browser.element?.querySelector('input[name="selected"]');
+        if (first) { browser.selected.add(first.value); break; }
+        await wait(200);
+      }
+      browser.close();
+    });
+  });
   const hook = Hooks.on("createActor", doc => trackInRun(doc.uuid));
-  try { return await fn(); } finally { TP.place = original; Hooks.off("createActor", hook); }
+  try { return await fn(); } finally { TP.place = original; if (CB) CB.select = select; Hooks.off("createActor", hook); }
 }
 
 function isPrompt(app, options) {
