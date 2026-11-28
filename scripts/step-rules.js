@@ -1,7 +1,8 @@
 // Pure rules for recorded steps. No Foundry globals: imported by `node tests/run-node.mjs`.
 //
 // A step: {id, kind: "action" | "observation" | "checkpoint", op, …, changes?}
-//   action       useActivity {actor, item, activity, targets, usage, templates?: [{x, y, direction, distance}]} · roll {actor, type, activity?, ability?, skill?,
+//   action       useActivity {actor, item, activity, targets, usage, templates?: [{x, y, direction, distance}],
+//                dice?: [{faces, result}] (every die rolled after it, in order)} · roll {actor, type, activity?, ability?, skill?,
 //                tool?, advantageMode?, rolls} · target {targets} · move {token, x, y} · update {actor, item?, values}
 //                · effect {actor, status, active} · createItem {actor, data} · deleteItem {actor, item}
 //   observation  dialog {app, title, answer?} · chat {speaker, messageType, rollType, flavor, text, totals}

@@ -94,6 +94,11 @@ export class Recording {
       if (target) this.#push({ kind: "action", op: "click", ...target });
     };
     document.addEventListener("click", this.onClick, true);
+    // Every die rolled from now on comes through here (a module's plain formula rolls too, which no dnd5e hook shows),
+    // and is logged on the activity use it follows, so the replay can serve the same dice in the same order.
+    this.prevMethod = CONFIG.Dice.fulfillment.defaultMethod;
+    CONFIG.Dice.fulfillment.methods.dxmtRecord = { label: "Module Tester (recording)", interactive: false, handler: term => this.#onDie(term) };
+    CONFIG.Dice.fulfillment.defaultMethod = "dxmtRecord";
     active = this;
     Hooks.callAll("dxmtRecordingChanged", this);
   }
@@ -113,6 +118,8 @@ export class Recording {
     for (const [name, id] of this.hooks) Hooks.off(name, id);
     this.hooks = [];
     document.removeEventListener("click", this.onClick, true);
+    if (CONFIG.Dice.fulfillment.defaultMethod === "dxmtRecord") CONFIG.Dice.fulfillment.defaultMethod = this.prevMethod;
+    delete CONFIG.Dice.fulfillment.methods.dxmtRecord;
     active = null;
     Hooks.callAll("dxmtRecordingChanged", null);
     return this.steps;
@@ -181,6 +188,7 @@ export class Recording {
       activity: this.#activityRef(activity), targets: this.#targets()
     });
     this.useSteps.set(activity.uuid, step);
+    this.diceStep = step;
   }
 
   #onPostUse(activity, usage) {
@@ -190,6 +198,13 @@ export class Recording {
     const { event, ...rest } = usage ?? {};
     step.usage = plainData(rest);
     this.#touch();
+  }
+
+  /** A die rolled while recording: a random face, logged on the latest activity use (`dice`, in rolling order). */
+  #onDie(term) {
+    const result = term.randomFace();
+    if (!this.paused && this.diceStep) (this.diceStep.dice ??= []).push({ faces: term.faces, result });
+    return result;
   }
 
   /** A template placed while an activity is being used: where it went, so the replay places it there too. */

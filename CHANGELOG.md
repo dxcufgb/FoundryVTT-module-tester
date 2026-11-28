@@ -26,3 +26,4 @@
 - Templates: a template placed while using an activity is recorded with the use (`templates`: position, direction, size), and the replay places it there without waiting for the mouse (dnd5e).
 - Optimise: a value that went away (an item used up and deleted) is suggested as "absent" instead of "= null", which could never pass.
 - Fixed: a build could give a fixture's items each other's aliases (Foundry may return a batch in another order). Each item is now tagged with its alias and matched by it.
+- Recording logs every die rolled after an activity use (`dice` on the use step), through the dice fulfillment, so rolls a module makes with a plain formula (not a dnd5e roll) replay with the same dice.

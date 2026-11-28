@@ -234,8 +234,10 @@ class TestRun {
         if (step.targets?.length) step.targets.forEach((alias, i) => this.#token(alias)?.setTarget(true, { releaseOthers: i === 0 }));
         this.rolls = [];
         // Dice of the rolls this use may make by itself (the roll steps before the next other action) are served first.
-        this.queue = [];
-        for (const next of this.test.steps.slice(index + 1)) {
+        // Every die the recording saw after this use, in rolling order (a module's plain formula rolls included); an
+        // older recording without that log: the dice of the roll steps up to the next other action.
+        this.queue = step.dice ? structuredClone(step.dice) : [];
+        if (!step.dice) for (const next of this.test.steps.slice(index + 1)) {
           if (next.kind === "action" && next.op !== "roll") break;
           if (next.op === "roll") this.queue.push(...diceQueue(next));
         }
