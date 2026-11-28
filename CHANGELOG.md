@@ -27,3 +27,8 @@
 - Optimise: a value that went away (an item used up and deleted) is suggested as "absent" instead of "= null", which could never pass.
 - Fixed: a build could give a fixture's items each other's aliases (Foundry may return a batch in another order). Each item is now tagged with its alias and matched by it.
 - Recording logs every die rolled after an activity use (`dice` on the use step), through the dice fulfillment, so rolls a module makes with a plain formula (not a dnd5e roll) replay with the same dice.
+- Recording and replay of combat: a combat of the test's creatures starting (with their initiative) and each turn or round change are `combat` steps, and the dice rolled after one (a zone's damage at the start of a turn) replay with it.
+- Replay finds a step's activity by id, then by name, then by type, so a test still runs after a module rebuilds an item's activities.
+- Summons in a run: dnd5e's token placement is answered without the mouse (one square apart next to the summoner), a summon or transform by CR takes the first creature the Compendium Browser lists, and actors a summon imports are deleted on teardown.
+- A usage dialog a module opens by itself during a replay (a reaction that casts a spell) is submitted instead of closed, which cancelled the use; an unrecorded roll dialog takes the button a module marked `dxcs-suggested`.
+- Recorded dice are served by their faces, so a d6 recorded before a d20 no longer goes to the d20 when a module rolls them in another order.
