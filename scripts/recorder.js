@@ -61,6 +61,7 @@ export class Recording {
     this.useSteps = new Map();       // activity uuid -> its useActivity step, until postUseActivity fills the usage
     this.dialogs = new Set();
     this.snapshot = null;
+    this.combats = new Set();        // ids of the combats this recording started (their turns are steps)
   }
 
   // ---- lifecycle
@@ -87,6 +88,8 @@ export class Recording {
     on("createChatMessage", this.#onChat);
     on("createMeasuredTemplate", doc => { trackInRun(doc.uuid); this.#onTemplate(doc); });
     on("createCombat", doc => trackInRun(doc.uuid));
+    on("updateCombat", this.#onCombat);
+    on("deleteCombat", combat => this.combats.delete(combat.id) && this.#push({ kind: "action", op: "combat", do: "end" }));
     // Buttons in module windows (data-action). Capture phase: the step is in before whatever the click opens.
     this.onClick = event => {
       if (this.paused) return;
@@ -198,6 +201,22 @@ export class Recording {
     const { event, ...rest } = usage ?? {};
     step.usage = plainData(rest);
     this.#touch();
+  }
+
+  /**
+   * A combat of the run's creatures starting or changing turn: the first update that gives it a round is "start" (with
+   * each fighter's initiative), later turn or round changes are "turn" (whose turn it now is). Dice rolled after it
+   * (a zone's damage at the start of a turn) are logged on it, like an activity use's.
+   */
+  #onCombat(combat, changes) {
+    if (!("turn" in changes) && !("round" in changes)) return;
+    const fighters = combat.combatants.map(c => ({ alias: this.#aliasOf(c.actor), initiative: c.initiative }));
+    if (!fighters.length || fighters.some(f => !f.alias)) return;
+    const step = this.combats.has(combat.id)
+      ? this.#push({ kind: "action", op: "combat", do: "turn", round: combat.round, turnOf: this.#aliasOf(combat.combatant?.actor) })
+      : this.#push({ kind: "action", op: "combat", do: "start", combatants: fighters });
+    this.combats.add(combat.id);
+    this.diceStep = step;
   }
 
   /** A die rolled while recording: a random face, logged on the latest activity use (`dice`, in rolling order). */

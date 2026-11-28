@@ -156,7 +156,10 @@ class TestRun {
 
   #activity(item, ref) {
     const list = item?.system.activities;
-    return list?.get(ref?.id) ?? list?.find(a => a.type === ref?.type) ?? null;
+    // By id, else by name (an item's activities made at setup get new ids: Warm Shield and Chill Shield are both
+    // utilities), else the first of its type.
+    return list?.get(ref?.id) ?? list?.find(a => a.type === ref?.type && a.name === ref?.name)
+      ?? list?.find(a => a.type === ref?.type) ?? null;
   }
 
   /** The answer the dialog step right before a roll recorded (advantage, attack mode, critical…). */
@@ -273,11 +276,36 @@ class TestRun {
         if (i === -1) return { missing: true };
         return this.chats.splice(i, 1)[0];
       }
+      case "combat": return this.#combat(step);
       case "checkpoint": return {};
       case "wait": await wait(Math.min(Number(step.ms) || 0, STEP_TIMEOUT - 1000)); return {};
       case "click": findClickTarget(step).click(); return {};   // a dialog it opens is answered by the next dialog step
       default: return { skipped: true };
     }
+  }
+
+  /** A recorded combat step: start one with the run's creatures at their initiative, change turn, or end it. */
+  async #combat(step) {
+    this.queue = step.dice ? structuredClone(step.dice) : [];
+    if (step.do === "start") {
+      const scene = canvas.scene;
+      const combat = await Combat.implementation.create({ scene: scene.id, active: true });
+      trackInRun(combat.uuid);
+      await combat.createEmbeddedDocuments("Combatant", step.combatants.map(c => {
+        const token = this.#doc(`${c.alias}.token`);
+        return { tokenId: token?.id, sceneId: scene.id, actorId: token?.actorId, initiative: c.initiative };
+      }));
+      await combat.startCombat();
+      return { combatants: step.combatants.map(c => c.alias) };
+    }
+    const combat = game.combats.find(c => c.started && c.scene?.id === canvas.scene?.id);
+    if (!combat) throw new Error("no combat running");
+    if (step.do === "end") { await combat.delete(); return {}; }
+    const actor = this.#doc(step.turnOf);
+    const turn = combat.turns.findIndex(c => c.actor?.uuid === actor?.uuid);
+    if (turn < 0) throw new Error(`${step.turnOf} isn't in the combat`);
+    await combat.update({ round: step.round, turn });
+    return { round: step.round, turnOf: step.turnOf };
   }
 
   async #roll(step, index, actor) {

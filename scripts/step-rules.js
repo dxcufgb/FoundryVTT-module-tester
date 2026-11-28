@@ -5,6 +5,7 @@
 //                dice?: [{faces, result}] (every die rolled after it, in order)} · roll {actor, type, activity?, ability?, skill?,
 //                tool?, advantageMode?, rolls} · target {targets} · move {token, x, y} · update {actor, item?, values}
 //                · effect {actor, status, active} · createItem {actor, data} · deleteItem {actor, item}
+//                · combat {do: "start", combatants: [{alias, initiative}] | "turn", round, turnOf | "end", dice?}
 //   observation  dialog {app, title, answer?} · chat {speaker, messageType, rollType, flavor, text, totals}
 //   checkpoint   {label}
 //   changes      what the watched state looked like after the burst this step ended: {path: {from, to}}
@@ -163,6 +164,8 @@ export function describeStep(step) {
     case "chat": return `chat: ${step.speaker ?? "?"}${step.flavor ? ` — ${step.flavor}` : ""}`;
     case "checkpoint": return `checkpoint${step.label ? `: ${step.label}` : ""}`;
     case "wait": return `wait ${step.ms ?? 0} ms`;
+    case "combat": return step.do === "start" ? `combat starts: ${(step.combatants ?? []).map(c => c.alias).join(", ")}`
+      : step.do === "end" ? "combat ends" : `round ${step.round}: ${step.turnOf}'s turn`;
     case "click": return `click "${step.label ?? step.action}" in ${step.app}${step.rowLabel ? ` on "${step.rowLabel}"` : ""}`;
     default: return step.op ?? "?";
   }
