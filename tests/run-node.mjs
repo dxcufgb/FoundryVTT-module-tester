@@ -16,7 +16,7 @@ import {
 } from "../scripts/step-rules.js";
 import { checkValue, getPath, recordedValue, toggleExpectation, pruneExpectations, isExternal, parseExternal, screenSelector } from "../scripts/expect-rules.js";
 import {
-  diceQueue, takeResult, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, testsInFolder
+  diceQueue, takeResult, frontLoad, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, testsInFolder
 } from "../scripts/run-rules.js";
 import {
   ADDABLE, FIELDS, fieldsFor, newStep, setStepField, toggleInList, moveStep, addDie, removeDie, encodeItemRef, decodeItemRef
@@ -362,10 +362,13 @@ const rollStep = { rolls: [{ dice: [{ faces: 20, results: [2, 9], dropped: [0] }
 const queue = diceQueue(rollStep);
 assert.deepEqual(queue, [{ faces: 20, result: 2 }, { faces: 20, result: 9 }, { faces: 6, result: 1 }, { faces: 6, result: 3 }]);
 assert.equal(takeResult(queue, 20), 2);
-assert.equal(takeResult(queue, 6), undefined);                  // a d6 where a d20 is queued: left random, queue kept
-assert.equal(queue.length, 3);
+assert.equal(takeResult(queue, 6), 1);                          // a d6 while a d20 heads the queue: the first queued d6
+assert.equal(queue.length, 2);
 assert.equal(takeResult(queue, 20), 9);
+assert.equal(takeResult(queue, 8), undefined);                  // no d8 queued: left random
 assert.equal(takeResult([], 20), undefined);
+assert.deepEqual(frontLoad([{ faces: 20, result: 19 }, { faces: 6, result: 4 }, { faces: 8, result: 7 }], [{ faces: 6, result: 4 }]),
+  [{ faces: 6, result: 4 }, { faces: 20, result: 19 }, { faces: 8, result: 7 }]);   // a roll's own dice first, the rest kept
 assert.deepEqual(diceQueue({}), []);
 
 assert.deepEqual(advantageConfig(1), { advantage: true });

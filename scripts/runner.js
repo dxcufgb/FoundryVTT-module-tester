@@ -13,7 +13,7 @@ import { MODULE_ID } from "./suite.js";
 import { buildSetup, teardown, currentRun, trackInRun } from "./fixtures.js";
 import { snapshotRun, currentRecording } from "./recorder.js";
 import { rollRecord, reverseAliases, describeStep } from "./step-rules.js";
-import { diceQueue, takeResult, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus } from "./run-rules.js";
+import { diceQueue, takeResult, frontLoad, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus } from "./run-rules.js";
 import { findClickTarget } from "./ui.js";
 import { externalValues } from "./world-checks.js";
 
@@ -59,6 +59,24 @@ async function placingTemplates(placements, fn) {
     return canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [this.document.toObject()]);
   };
   try { return await fn(); } finally { AbilityTemplate.prototype.drawPreview = original; }
+}
+
+/**
+ * Answers dnd5e's token placement for summons without the mouse: each creature goes one square further right of the
+ * summoner. Actors a summon imports into the world are added to what teardown deletes.
+ */
+export async function placingTokens(fn) {
+  const TP = globalThis.dnd5e?.canvas?.TokenPlacement;
+  if (!TP) return fn();
+  const original = TP.place;
+  TP.place = async config => {
+    const origin = config.origin?.object ?? config.origin;
+    const size = canvas.grid?.size ?? 100;
+    return (config.tokens ?? []).map((prototypeToken, i) => ({ prototypeToken, rotation: 0,
+      x: (origin?.document?.x ?? origin?.x ?? 0) + (i + 1) * size, y: (origin?.document?.y ?? origin?.y ?? 0) + size }));
+  };
+  const hook = Hooks.on("createActor", doc => trackInRun(doc.uuid));
+  try { return await fn(); } finally { TP.place = original; Hooks.off("createActor", hook); }
 }
 
 function isPrompt(app, options) {
@@ -202,6 +220,15 @@ class TestRun {
       const how = roll && (roll.type === "damage" ? (roll.critical ? "critical" : "normal") : (roll.advantageMode > 0 ? "advantage" : roll.advantageMode < 0 ? "disadvantage" : "normal"));
       const press = how && element.querySelector(`button[data-action="${how}"], button[name="${how}"]`);
       if (press) return press.click();
+      // No roll step to follow: press the button a module marked as its suggestion, else a normal roll.
+      const fallback = !step?.answer && /RollConfigurationDialog$/.test(app.constructor.name)
+        && element.querySelector('button.dxcs-suggested, button[data-action="normal"], button[name="normal"]');
+      if (fallback) return fallback.click();
+      // dnd5e's usage dialog a module opened by itself (a reaction that casts a spell: the smites): submit it as it opens,
+      // the way the recording did, instead of closing it, which would cancel the use.
+      const submit = !step?.answer && /ActivityUsageDialog$/.test(app.constructor.name)
+        && element.querySelector('button[type="submit"], button[data-action="use"]');
+      if (submit) return submit.click();
       if (!step?.answer) {
         this.notes.push(`closed an unexpected dialog: ${app.title}`);
         return app.close();
@@ -244,8 +271,11 @@ class TestRun {
           if (next.kind === "action" && next.op !== "roll") break;
           if (next.op === "roll") this.queue.push(...diceQueue(next));
         }
-        const results = await placingTemplates(step.templates, () =>
-          activity.use({ ...structuredClone(step.usage ?? {}), subsequentActions: false }, { configure: false }, {}));
+        // Roll steps after it make its rolls themselves; without any (a test that only logs the dice), the use rolls what
+        // it rolls when used by hand (dnd5e's subsequent actions), served from the dice log.
+        const ownRolls = this.test.steps.slice(index + 1).find(n => n.kind === "action" && n.op !== "roll" ? true : n.op === "roll")?.op === "roll";
+        const results = await placingTokens(() => placingTemplates(step.templates, () =>
+          activity.use({ ...structuredClone(step.usage ?? {}), ...(ownRolls ? { subsequentActions: false } : {}) }, { configure: false }, {})));
         return { usage: step.usage, message: !!results?.message };
       }
       case "roll": return this.#roll(step, index, actor);
@@ -320,7 +350,7 @@ class TestRun {
     // Its dice may already head the queue (served from the use before it); keep the dice queued behind them too,
     // for a roll the module makes next by itself (the damage after its attack).
     const own = diceQueue(step);
-    if (JSON.stringify(this.queue.slice(0, own.length)) !== JSON.stringify(own)) this.queue = own;
+    if (JSON.stringify(this.queue.slice(0, own.length)) !== JSON.stringify(own)) this.queue = frontLoad(this.queue, own);
     const before = this.rolls.length;
     const answer = this.#configAnswer(index);
     const adv = advantageConfig(step.advantageMode);

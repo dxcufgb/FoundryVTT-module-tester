@@ -7,10 +7,14 @@ export function diceQueue(step) {
   return (step?.rolls ?? []).flatMap(r => (r.dice ?? []).flatMap(d => d.results.map(result => ({ faces: d.faces, result }))));
 }
 
-/** Takes the next queued result for a die with `faces` faces; a mismatch (or an empty queue) leaves the die random. */
+/**
+ * Takes the next queued result for a die with `faces` faces (the first one queued with those faces: modules may roll in a
+ * slightly different order on replay, a reaction's damage before or after the weapon's); none queued leaves it random.
+ */
 export function takeResult(queue, faces) {
-  if (!queue.length || queue[0].faces !== faces) return undefined;
-  return queue.shift().result;
+  const i = queue.findIndex(d => d.faces === faces);
+  if (i < 0) return undefined;
+  return queue.splice(i, 1)[0].result;
 }
 
 /** dnd5e roll config for a recorded advantage mode (1 advantage, -1 disadvantage). */
@@ -69,4 +73,11 @@ export function testsInFolder(tree, folderId) {
   const collect = node => [...node.folders.flatMap(collect), ...node.tests];
   const start = find(tree);
   return start ? collect(start) : [];
+}
+
+/** A roll step's own dice first, then the rest of the queue without one copy of each of them (no die served twice). */
+export function frontLoad(queue, own) {
+  const rest = [...queue];
+  for (const d of own) { const i = rest.findIndex(x => x.faces === d.faces && x.result === d.result); if (i >= 0) rest.splice(i, 1); }
+  return [...own, ...rest];
 }
