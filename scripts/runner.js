@@ -99,7 +99,8 @@ export async function placingTokens(fn) {
  * canvas, sends it the next point ({x, y} in grid squares; `next` may be a list or a function giving the next one).
  */
 export async function clickingCanvas(next, fn) {
-  const points = typeof next === "function" ? next : (list => () => list.shift())([...(next ?? [])]);
+  const queue = typeof next === "function" ? null : [...(next ?? [])];
+  const points = queue ? () => queue.shift() : next;
   const stage = canvas.stage;
   if (!stage || !(typeof next === "function" || next?.length)) return fn();
   const base = stage.listenerCount("pointerdown");
@@ -124,10 +125,10 @@ export async function clickingCanvas(next, fn) {
   };
   pump();
   try { return await fn(); } finally {
-    // A pick may open just after the use returns (a module's on-use action, Misty Step's teleport): keep answering for
-    // a moment, and while one is open (at most 5 s).
+    // A pick may open after the use returns (a module's on-use action, Misty Step's teleport, a reaction's): keep
+    // answering a moment, while one is open, and while recorded clicks are left (at most 10 s).
     await wait(500);
-    for (let t = 0; t < 50 && stage.listenerCount("pointerdown") > base; t++) await wait(100);
+    for (let t = 0; t < 100 && (stage.listenerCount("pointerdown") > base || queue?.length); t++) await wait(100);
     done = true;
   }
 }
