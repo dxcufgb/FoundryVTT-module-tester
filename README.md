@@ -98,6 +98,7 @@ const aliases = await api.buildSetup(test, "dxcufgbs-quest-log"); // {pc1: uuid,
 api.currentRun();                                          // the setup in the world now, or null
 await api.teardown();                                      // delete everything it made
 const result = await api.runTest(test, "dxcufgbs-quest-log");   // {status: "pass"|"fail"|"error", steps: […]}
+await api.runTest(test, "dxcufgbs-quest-log", { keep: true }); // leaves the setup in the world (result.kept) until teardown()
 const results = await api.runTests(suite.tests, "dxcufgbs-quest-log");
 api.lastResults("dxcufgbs-quest-log");                     // {[testId]: {status, at, duration, failed}}
 api.showData(actor);                                       // the JSON window for an actor (GM only)

@@ -159,9 +159,10 @@ async function saveResult(moduleId, result) {
 }
 
 class TestRun {
-  constructor(test, moduleId) {
+  constructor(test, moduleId, { keep = false } = {}) {
     this.test = test;
     this.moduleId = moduleId;
+    this.keep = keep;   // leave the setup in the world when the run ends, for someone to look at and tear down
     this.queue = [];               // dice results the "dxmt" method serves next
     this.chats = [];               // chat records not yet matched by a chat step
     this.rolls = [];               // [{type, actor, rolls, claimed}] made since the last action
@@ -483,9 +484,10 @@ class TestRun {
       this.uninstall();
       result.status = testStatus(result.steps);
       result.duration = Date.now() - startedAt;
-      if (!result.paused) await closingPrompts(result, "tearing down", async () => { await teardown(); await wait(SETTLE); });
+      if (this.keep && !result.paused) result.kept = true;
+      if (!result.paused && !result.kept) await closingPrompts(result, "tearing down", async () => { await teardown(); await wait(SETTLE); });
     }
-    if (result.paused) {
+    if (result.paused || result.kept) {
       ui.sidebar?.changeTab?.("chat", "primary");
       const scene = this.#doc(Object.keys(this.setup.aliases).find(a => a.endsWith(".token")))?.parent;
       if (scene && game.scenes.viewed?.id !== scene.id) await scene.view();
@@ -496,11 +498,11 @@ class TestRun {
 }
 
 /** Runs one test (the copy given, so an unsaved editor version can be tried). Returns its result. */
-export async function runTest(test, moduleId) {
+export async function runTest(test, moduleId, { keep = false } = {}) {
   if (running) throw new Error(game.i18n.localize("DXMT.Run.Busy"));
   if (currentRecording()) throw new Error(game.i18n.localize("DXMT.Run.Recording"));
   if (currentRun()) throw new Error(game.i18n.localize("DXMT.Setup.AlreadyBuilt"));
-  running = new TestRun(structuredClone(test), moduleId);
+  running = new TestRun(structuredClone(test), moduleId, { keep });
   Hooks.callAll("dxmtTestRunChanged", running);
   try {
     return await running.run();
