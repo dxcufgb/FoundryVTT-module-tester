@@ -34,3 +34,4 @@
 - Recorded dice are served by their faces, so a d6 recorded before a d20 no longer goes to the d20 when a module rolls them in another order.
 - Canvas clicks a use asks for (a teleport's destination, a wall's points) are recorded on its step (`clicks`, in grid squares) while something listens for them, and sent to the canvas again in the replay; a refused click (out of range) is followed by the next one. `clickingCanvas(points, fn)` is exported from `scripts/runner.js` for scripts that record by themselves.
 - Rests are recorded and replayed (`rest` steps, short or long, without the dialog), and a check or save rolled against a DC keeps it (`target` on the roll step), so a module's reaction to a failed check replays.
+- Fixed: an actor or item a setup takes from a compendium now records that compendium document as its source (`_stats.compendiumSource`), as Foundry's own import does, so modules that recognise items by their source see them in tests.

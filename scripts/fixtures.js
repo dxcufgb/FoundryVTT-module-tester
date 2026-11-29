@@ -25,7 +25,10 @@ async function resolve(source) {
   if (source.kind === "data") return structuredClone(source.data);
   const doc = await fromUuid(source.uuid);
   if (!doc) throw new Error(`Not found: ${source.label ?? source.uuid}`);
-  return doc.toObject();
+  // A compendium document keeps where it came from, as Foundry's own import does (modules match items by their source).
+  const data = doc.toObject();
+  if (doc.pack) data._stats = { ...data._stats, compendiumSource: doc.uuid };
+  return data;
 }
 
 /**
