@@ -56,11 +56,16 @@ export function setPath(obj, path, value) {
 
 const STRIP = ["_stats", "folder", "sort", "ownership"];
 
-/** Document data ready to create a copy: no _id, stats, folder, sort or ownership (embedded docs keep their _id). */
+/**
+ * Document data ready to create a copy: no _id, stats, folder, sort or ownership (embedded docs keep their _id). The
+ * compendium document it came from stays (`_stats.compendiumSource`): modules recognise items by it.
+ */
 export function cleanDocData(data) {
   const out = structuredClone(data ?? {});
+  const source = out._stats?.compendiumSource;
   delete out._id;
   for (const k of STRIP) delete out[k];
+  if (source) out._stats = { compendiumSource: source };
   for (const list of ["items", "effects"]) {
     for (const child of out[list] ?? []) delete child._stats;
   }
