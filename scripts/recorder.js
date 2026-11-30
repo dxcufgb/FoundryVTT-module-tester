@@ -47,6 +47,9 @@ export function snapshotRun(run) {
       ...(token ? { token: { x: Math.round(token.x / size), y: Math.round(token.y / size) } } : {})
     };
   }
+  // How many tokens the run's scene has: a summon or a transformation into a new creature shows only here.
+  const scene = fromUuidSync(Object.entries(run.aliases).find(([k]) => k.endsWith(".token"))?.[1] ?? "")?.parent;
+  if (scene && !("scene" in snap)) snap.scene = { tokens: scene.tokens.size };
   return snap;
 }
 
