@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Runs: a roll dialog nothing recorded an answer for presses the module's suggested button when there is one. It used to press Normal whenever Normal came first on the dialog, so a suggested disadvantage rolled one d20.
+
 ## 0.1.0
 - First version: each tested module's suite is saved in its own folder (`tests/dxmt-suite.json`), with `api.loadSuite` and `api.saveSuite`.
 - The suite window (the vial button in the sidebar's tab bar, or `api.open()`): pick the module you're testing, then organise its tests in a folder tree. Add, rename, delete, drag to move, fold folders open and closed, and export or import a folder as JSON. A save that would overwrite a newer file is refused.

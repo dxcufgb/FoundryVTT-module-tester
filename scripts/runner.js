@@ -277,7 +277,8 @@ class TestRun {
       if (press) return press.click();
       // No roll step to follow: press the button a module marked as its suggestion, else a normal roll.
       const fallback = !step?.answer && /RollConfigurationDialog$/.test(app.constructor.name)
-        && element.querySelector('button.dxcs-suggested, button[data-action="normal"], button[name="normal"]');
+        && (element.querySelector("button.dxcs-suggested")
+          ?? element.querySelector('button[data-action="normal"], button[name="normal"]'));
       if (fallback) return fallback.click();
       // dnd5e's usage dialog a module opened by itself (a reaction that casts a spell: the smites): submit it as it opens,
       // the way the recording did, instead of closing it, which would cancel the use.
