@@ -2,7 +2,7 @@
 // Every document made is recorded in the world setting `run` as soon as it exists, so a build that fails halfway,
 // or a page reload, still leaves a record of what to delete.
 import { MODULE_ID } from "./suite.js";
-import { fixtureCreateData, itemCreateData, slotChanges, setupProblems, setPath } from "./fixture-rules.js";
+import { fixtureCreateData, itemCreateData, slotChanges, setupProblems, setPath, resolveAliasRefs } from "./fixture-rules.js";
 
 export const RUN_SETTING = "run";
 const RUN_NAME = "Module Tester (run)";
@@ -81,7 +81,8 @@ export async function buildSetup(test, moduleId) {
       // test what needs one).
       for (const e of fx.effects ?? []) {
         if (typeof e === "string") await actor.toggleStatusEffect(e, { active: true });
-        else if (e?.name) await actor.createEmbeddedDocuments("ActiveEffect", [{ img: "icons/svg/aura.svg", changes: [], ...e }]);
+        // "@alias:pc1" in it names an earlier fixture's actor (a grapple whose source is the holder).
+        else if (e?.name) await actor.createEmbeddedDocuments("ActiveEffect", [{ img: "icons/svg/aura.svg", changes: [], ...resolveAliasRefs(e, run.aliases) }]);
       }
       actors.push([fx, actor]);
     }

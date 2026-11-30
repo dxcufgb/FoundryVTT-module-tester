@@ -7,7 +7,7 @@ import {
 import {
   slug, uniqueAlias, numberedAlias, parseValue, formatValue, setPath, cleanDocData, fixtureCreateData, itemCreateData,
   slotChanges, newFixture, setupProblems, replaceTest, DND5E_QUICK, quickFieldsFor, quickPaths, quickValue, setQuickValue,
-  applyQuickDefaults, stripQuickDefaults
+  applyQuickDefaults, stripQuickDefaults, resolveAliasRefs
 } from "../scripts/fixture-rules.js";
 import { flattenPaths, completePath, valueHint } from "../scripts/paths.js";
 import {
@@ -530,3 +530,7 @@ assert.equal(applyOptimisations(rec, props, new Set()).steps.length, 11);
   assert.deepEqual(t.expect.x, [{ path: "pc1.items.potion.quantity", op: "absent", value: null }]);
 }
 console.log("optimiser: all checks passed");
+
+// resolveAliasRefs: "@alias:x" strings become that fixture's uuid, anywhere inside.
+assert.deepEqual(resolveAliasRefs({ flags: { m: { sourceActor: "@alias:pc1", other: "@alias:none" } }, statuses: ["grappled"] }, { pc1: "Actor.abc" }),
+  { flags: { m: { sourceActor: "Actor.abc", other: "@alias:none" } }, statuses: ["grappled"] });

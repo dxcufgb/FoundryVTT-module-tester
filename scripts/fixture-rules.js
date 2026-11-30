@@ -72,6 +72,17 @@ export function cleanDocData(data) {
   return out;
 }
 
+/**
+ * A value that names another fixture's actor: every string "@alias:<alias>" inside it becomes that alias's uuid (a
+ * grapple whose source is the holder: flags.<module>.sourceActor "@alias:pc1"). Unknown aliases stay as they are.
+ */
+export function resolveAliasRefs(value, aliases = {}) {
+  if (typeof value === "string") return value.startsWith("@alias:") ? (aliases[value.slice(7)] ?? value) : value;
+  if (Array.isArray(value)) return value.map(v => resolveAliasRefs(v, aliases));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolveAliasRefs(v, aliases)]));
+  return value;
+}
+
 export function applyOverrides(data, overrides = []) {
   for (const { path, value } of overrides) if (path) setPath(data, path, value);
   return data;

@@ -6,6 +6,7 @@
 - Recording and runs: the watched state has each placed fixture's token square (`npc1.token.x`, `npc1.token.y`), so a push, a teleport or a redirected attack shows in what changed and can be checked.
 - Recording and runs: the watched state counts the run scene's tokens (`scene.tokens`), so a summon shows in what changed.
 - Runs: a used activity's recorded template and token placements hold until the step settles, so a reaction it sets off (a blast when a creature drops) is placed from the recording too.
+- Test setups: a fixture effect can name another fixture's actor as `"@alias:<alias>"` anywhere in its data (a grapple whose source is the holder: `flags.<module>.sourceActor: "@alias:pc1"`); it becomes that actor's uuid when the setup is built.
 
 ## 0.1.0
 - First version: each tested module's suite is saved in its own folder (`tests/dxmt-suite.json`), with `api.loadSuite` and `api.saveSuite`.
