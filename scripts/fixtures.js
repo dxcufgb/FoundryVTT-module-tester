@@ -77,7 +77,12 @@ export async function buildSetup(test, moduleId) {
       // Slots after the items: a class item changes the computed maximum.
       const slots = slotChanges(fx.spellSlots);
       if (Object.keys(slots).length) await actor.update(slots);
-      for (const id of fx.effects ?? []) await actor.toggleStatusEffect(id, { active: true });
+      // A status id turns that condition on; an object ({name, img?, changes?}) is an active effect of its own (a Rage to
+      // test what needs one).
+      for (const e of fx.effects ?? []) {
+        if (typeof e === "string") await actor.toggleStatusEffect(e, { active: true });
+        else if (e?.name) await actor.createEmbeddedDocuments("ActiveEffect", [{ img: "icons/svg/aura.svg", changes: [], ...e }]);
+      }
       actors.push([fx, actor]);
     }
 

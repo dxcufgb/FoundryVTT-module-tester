@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Test setups: a fixture's `effects` can list named active effects (`{name, img?, changes?}`) next to status ids, so a test can start with a Rage or a Bladesong.
 - Runs: a roll dialog nothing recorded an answer for presses the module's suggested button when there is one. It used to press Normal whenever Normal came first on the dialog, so a suggested disadvantage rolled one d20.
 
 ## 0.1.0

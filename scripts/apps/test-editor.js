@@ -175,7 +175,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
           key, label: key === "pact" ? t("Editor.Pact") : key.replace("spell", ""),
           value: fx.spellSlots?.[key]?.value ?? "", max: fx.spellSlots?.[key]?.max ?? ""
         })) : null,
-        effects: (fx.effects ?? []).map(id => ({ id, name: statusName(id) })),
+        effects: (fx.effects ?? []).map(e => typeof e === "string" ? { id: e, name: statusName(e) } : { id: e.name, name: e.name }),
         statuses: statuses.filter(s => !(fx.effects ?? []).includes(s.id)),
         token: fx.token, hasToken: !!fx.token
       })),
@@ -617,7 +617,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static #onRemoveEffect(event, target) {
     const fx = this.#fx(target);
-    fx.effects = fx.effects.filter(id => id !== target.dataset.id);
+    fx.effects = fx.effects.filter(e => (typeof e === "string" ? e : e.name) !== target.dataset.id);
     this.render();
   }
 
