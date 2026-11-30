@@ -5,6 +5,7 @@
 - Runs: a roll dialog nothing recorded an answer for presses the module's suggested button when there is one. It used to press Normal whenever Normal came first on the dialog, so a suggested disadvantage rolled one d20.
 - Recording and runs: the watched state has each placed fixture's token square (`npc1.token.x`, `npc1.token.y`), so a push, a teleport or a redirected attack shows in what changed and can be checked.
 - Recording and runs: the watched state counts the run scene's tokens (`scene.tokens`), so a summon shows in what changed.
+- Runs: a used activity's recorded template and token placements hold until the step settles, so a reaction it sets off (a blast when a creature drops) is placed from the recording too.
 
 ## 0.1.0
 - First version: each tested module's suite is saved in its own folder (`tests/dxmt-suite.json`), with `api.loadSuite` and `api.saveSuite`.

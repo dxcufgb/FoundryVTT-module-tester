@@ -330,8 +330,13 @@ class TestRun {
         // Roll steps after it make its rolls themselves; without any (a test that only logs the dice), the use rolls what
         // it rolls when used by hand (dnd5e's subsequent actions), served from the dice log.
         const ownRolls = this.test.steps.slice(index + 1).find(n => n.kind === "action" && n.op !== "roll" ? true : n.op === "roll")?.op === "roll";
-        const results = await clickingCanvas(step.clicks, () => placingTokens(() => placingTemplates(step.templates, () =>
-          activity.use({ ...structuredClone(step.usage ?? {}), ...(ownRolls ? { subsequentActions: false } : {}) }, { configure: false }, {}))));
+        // The placements hold through the settle: a reaction the use sets off places its template or summons there too
+        // (Death Throes' blast when its creature drops), after activity.use has returned.
+        const results = await clickingCanvas(step.clicks, () => placingTokens(() => placingTemplates(step.templates, async () => {
+          const used = await activity.use({ ...structuredClone(step.usage ?? {}), ...(ownRolls ? { subsequentActions: false } : {}) }, { configure: false }, {});
+          await this.settle();
+          return used;
+        })));
         return { usage: step.usage, message: !!results?.message };
       }
       case "roll": return this.#roll(step, index, actor);
