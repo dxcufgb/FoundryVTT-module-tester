@@ -13,7 +13,7 @@ import { MODULE_ID } from "./suite.js";
 import { buildSetup, teardown, currentRun, trackInRun } from "./fixtures.js";
 import { snapshotRun, currentRecording } from "./recorder.js";
 import { rollRecord, reverseAliases, describeStep } from "./step-rules.js";
-import { diceQueue, takeResult, frontLoad, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus } from "./run-rules.js";
+import { diceQueue, takeResult, borrowDie, frontLoad, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, eventSummary } from "./run-rules.js";
 import { findClickTarget } from "./ui.js";
 import { externalValues } from "./world-checks.js";
 
@@ -185,6 +185,26 @@ class TestRun {
     on("createChatMessage", this.#onChat);
     on("dnd5e.postRollConfiguration", this.#onRoll);
     on("renderApplicationV2", this.#onDialog);
+    // What the automation did, for "step.events.…" checks (eventSummary): rolls by kind, chat cards, effects, animations.
+    this.events = [];
+    this.sinceCheckpoint = [];
+    const alias = doc => this.aliasOf?.get(doc?.uuid) ?? null;
+    const actorOf = subject => subject?.documentName === "Actor" ? subject : subject?.actor ?? subject?.item?.actor ?? null;
+    const log = event => this.events.push(event);
+    on("dnd5e.rollAttackV2", (rolls, data) => log({ kind: "roll", type: "attack", alias: alias(actorOf(data?.subject)) }));
+    on("dnd5e.rollDamageV2", (rolls, data) => {
+      const types = (rolls ?? []).flatMap(r => r.options?.type ? [r.options.type] : [...(r.options?.types ?? [])]);
+      const healing = types.length && types.every(t => t === "healing" || t === "temphp");
+      log({ kind: "roll", type: healing ? "healing" : "damage", alias: alias(actorOf(data?.subject)), types });
+    });
+    on("dnd5e.rollSavingThrow", (rolls, data) => log({ kind: "roll", type: "save", alias: alias(actorOf(data?.subject)), ability: data?.ability ?? rolls?.[0]?.options?.ability }));
+    for (const hook of ["dnd5e.rollAbilityCheck", "dnd5e.rollSkill", "dnd5e.rollToolCheck"]) on(hook, (rolls, data) => log({ kind: "roll", type: "check", alias: alias(actorOf(data?.subject)) }));
+    on("dnd5e.rollConcentration", (rolls, data) => log({ kind: "roll", type: "concentration", alias: alias(actorOf(data?.subject)) }));
+    on("createChatMessage", message => log({ kind: "chat", sort: message.flags?.dnd5e?.messageType === "usage" || message.flags?.dnd5e?.activity ? "usage" : message.rolls?.length ? "roll" : "other" }));
+    on("createActiveEffect", effect => log({ kind: "effect", alias: alias(effect.parent?.documentName === "Actor" ? effect.parent : effect.parent?.actor), name: effect.name }));
+    on("dxcs.preAnimation", () => log({ kind: "animation", source: "suite" }));
+    on("createSequencerEffect", () => log({ kind: "animation", source: "sequencer" }));
+    on("aa.animationStart", () => log({ kind: "animation", source: "aa" }));
 
     // Faster runs: no Dice So Nice animations (its own switch for modules that roll silently).
     if (game.dice3d) {
@@ -194,7 +214,7 @@ class TestRun {
     this.prevMethod = CONFIG.Dice.fulfillment.defaultMethod;
     CONFIG.Dice.fulfillment.methods.dxmt = {
       label: "Module Tester (recorded dice)", interactive: false,
-      handler: term => takeResult(this.queue, term.faces)
+      handler: term => takeResult(this.queue, term.faces) ?? borrowDie(this.test.steps ?? [], this.index ?? -1, term.faces, this.borrowed ??= new Map())
     };
     CONFIG.Dice.fulfillment.defaultMethod = "dxmt";
   }
@@ -378,7 +398,7 @@ class TestRun {
 
   /** A recorded combat step: start one with the run's creatures at their initiative, change turn, or end it. */
   async #combat(step) {
-    this.queue = step.dice ? structuredClone(step.dice) : [];
+    this.queue = this.borrowed?.get(step.id) ?? (step.dice ? structuredClone(step.dice) : []);   // less what an earlier step borrowed
     if (step.do === "start") {
       const scene = canvas.scene;
       const combat = await Combat.implementation.create({ scene: scene.id, active: true });
@@ -464,6 +484,10 @@ class TestRun {
             wait(STEP_TIMEOUT).then(() => { throw new Error("timed out"); })
           ]) ?? {};
           await this.settle();
+          // The step's events; a checkpoint gets everything since the one before it.
+          const own = this.events.splice(0);
+          (this.sinceCheckpoint ??= []).push(...own);
+          record.events = eventSummary(step.kind === "checkpoint" ? this.sinceCheckpoint.splice(0) : own);
         } catch (err) {
           error = err.message ?? String(err);
           console.error(`${MODULE_ID} | step ${index + 1}`, err);

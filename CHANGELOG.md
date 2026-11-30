@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Runs: each step's record has `events`, a summary of what the automation did during it (rolls by kind, damage types, saves by ability and by creature, chat cards, effect names, animations from the suite, Sequencer and Automated Animations). A checkpoint's covers everything since the one before. Tests check it through `step.events.…` paths.
+- Runs: a die with nothing queued for it is taken from the next action step's dice when that is a combat step. The recorder logs a die on the latest step, so a turn-start reaction's damage that landed after the turn changed sat on the next turn and replayed as random dice.
 - Test setups: a fixture's `effects` can list named active effects (`{name, img?, changes?}`) next to status ids, so a test can start with a Rage or a Bladesong.
 - Runs: a roll dialog nothing recorded an answer for presses the module's suggested button when there is one. It used to press Normal whenever Normal came first on the dialog, so a suggested disadvantage rolled one d20.
 - Recording and runs: the watched state has each placed fixture's token square (`npc1.token.x`, `npc1.token.y`), so a push, a teleport or a redirected attack shows in what changed and can be checked.

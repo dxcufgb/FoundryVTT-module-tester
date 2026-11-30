@@ -16,7 +16,7 @@ import {
 } from "../scripts/step-rules.js";
 import { checkValue, getPath, recordedValue, toggleExpectation, pruneExpectations, isExternal, parseExternal, screenSelector } from "../scripts/expect-rules.js";
 import {
-  diceQueue, takeResult, frontLoad, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, testsInFolder
+  diceQueue, takeResult, borrowDie, frontLoad, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, testsInFolder
 } from "../scripts/run-rules.js";
 import {
   ADDABLE, FIELDS, fieldsFor, newStep, setStepField, toggleInList, moveStep, addDie, removeDie, encodeItemRef, decodeItemRef
@@ -365,6 +365,17 @@ assert.equal(takeResult(queue, 20), 2);
 assert.equal(takeResult(queue, 6), 1);                          // a d6 while a d20 heads the queue: the first queued d6
 assert.equal(queue.length, 2);
 assert.equal(takeResult(queue, 20), 9);
+// A turn-start reaction's damage the recording logged on the next turn step: borrowed from it, and not served there again.
+{
+  const steps = [{ id: "a", kind: "action", op: "combat", do: "start" }, { id: "d", kind: "observation", op: "dialog" },
+    { id: "b", kind: "action", op: "combat", do: "turn", dice: [{ faces: 8, result: 4 }, { faces: 8, result: 8 }] }];
+  const taken = new Map();
+  assert.equal(borrowDie(steps, 0, 8, taken), 4);
+  assert.equal(borrowDie(steps, 0, 8, taken), 8);
+  assert.equal(borrowDie(steps, 0, 8, taken), undefined);
+  assert.deepEqual(taken.get("b"), []);
+  assert.equal(borrowDie([steps[0], { id: "u", kind: "action", op: "useActivity", dice: [{ faces: 8, result: 1 }] }], 0, 8, new Map()), undefined);   // only a combat step
+}
 assert.equal(takeResult(queue, 8), undefined);                  // no d8 queued: left random
 assert.equal(takeResult([], 20), undefined);
 assert.deepEqual(frontLoad([{ faces: 20, result: 19 }, { faces: 6, result: 4 }, { faces: 8, result: 7 }], [{ faces: 6, result: 4 }]),
@@ -534,3 +545,17 @@ console.log("optimiser: all checks passed");
 // resolveAliasRefs: "@alias:x" strings become that fixture's uuid, anywhere inside.
 assert.deepEqual(resolveAliasRefs({ flags: { m: { sourceActor: "@alias:pc1", other: "@alias:none" } }, statuses: ["grappled"] }, { pc1: "Actor.abc" }),
   { flags: { m: { sourceActor: "Actor.abc", other: "@alias:none" } }, statuses: ["grappled"] });
+
+// eventSummary: rolls by kind, damage types, saves by ability and by who, chat, effects and animations.
+{
+  const { eventSummary } = await import("../scripts/run-rules.js");
+  const s = eventSummary([{ kind: "roll", type: "attack", alias: "pc1" }, { kind: "roll", type: "damage", alias: "pc1", types: ["fire"] },
+    { kind: "roll", type: "save", alias: "npc1", ability: "dex" }, { kind: "chat", sort: "usage" }, { kind: "chat", sort: "roll" },
+    { kind: "effect", alias: "npc1", name: "Prone" }, { kind: "animation", source: "suite" }, { kind: "animation", source: "sequencer" }]);
+  assert.equal(s.rolls.attack, 1); assert.equal(s.rolls.damage, 1); assert.equal(s.damageTypes.fire, 1);
+  assert.equal(s.saves.dex, 1); assert.equal(s.saveBy.npc1.dex, 1);
+  assert.equal(s.chat.total, 2); assert.equal(s.chat.usage, 1);
+  assert.deepEqual(s.effects.npc1, ["Prone"]); assert.equal(s.effectNames, "Prone");
+  assert.equal(s.animations.total, 2); assert.equal(s.animations.suite, 1);
+  assert.equal(eventSummary([]).rolls.attack, 0);
+}

@@ -17,6 +17,18 @@ export function takeResult(queue, faces) {
   return queue.splice(i, 1)[0].result;
 }
 
+/**
+ * A die with nothing queued for it now, taken from the next action step when that is a combat step: the recording logs a
+ * die on the latest step, so a reaction's roll that landed just after the turn changed sits there (a turn-start
+ * reaction's damage). taken: step id → what is left of that step's dice, which the combat step then serves instead.
+ */
+export function borrowDie(steps, from, faces, taken) {
+  const next = steps.slice(from + 1).find(s => s.kind === "action");
+  if (next?.op !== "combat" || !next.dice?.length) return undefined;
+  if (!taken.has(next.id)) taken.set(next.id, structuredClone(next.dice));
+  return takeResult(taken.get(next.id), faces);
+}
+
 /** dnd5e roll config for a recorded advantage mode (1 advantage, -1 disadvantage). */
 export function advantageConfig(mode) {
   return mode === 1 ? { advantage: true } : mode === -1 ? { disadvantage: true } : {};
@@ -80,4 +92,40 @@ export function frontLoad(queue, own) {
   const rest = [...queue];
   for (const d of own) { const i = rest.findIndex(x => x.faces === d.faces && x.result === d.result); if (i >= 0) rest.splice(i, 1); }
   return [...own, ...rest];
+}
+
+/**
+ * What happened during a run's step (or since the last checkpoint), from its raw events ({kind: "roll", type, alias,
+ * ability, types}, {kind: "chat", sort}, {kind: "effect", alias, name}, {kind: "animation", source}): the shape a test
+ * checks through "step.events.…" paths.
+ *   rolls: {attack, damage, healing, save, check, concentration}   damageTypes: {fire: 1}
+ *   saves: {dex: 1}   saveBy: {npc1: {dex: 1}}   chat: {total, usage, roll, other}
+ *   effects: {npc1: ["Frightened"]}   effectNames: "Frightened|Prone"   animations: {total, suite, sequencer, aa}
+ */
+export function eventSummary(events = []) {
+  const out = { rolls: { attack: 0, damage: 0, healing: 0, save: 0, check: 0, concentration: 0 }, damageTypes: {}, saves: {}, saveBy: {},
+    chat: { total: 0, usage: 0, roll: 0, other: 0 }, effects: {}, effectNames: "", animations: { total: 0, suite: 0, sequencer: 0, aa: 0 } };
+  const names = [];
+  for (const e of events) {
+    if (e.kind === "roll") {
+      out.rolls[e.type] = (out.rolls[e.type] ?? 0) + 1;
+      for (const t of e.types ?? []) if (t) out.damageTypes[t] = (out.damageTypes[t] ?? 0) + 1;
+      if (e.type === "save" && e.ability) {
+        out.saves[e.ability] = (out.saves[e.ability] ?? 0) + 1;
+        const by = out.saveBy[e.alias ?? "other"] ??= {};
+        by[e.ability] = (by[e.ability] ?? 0) + 1;
+      }
+    } else if (e.kind === "chat") {
+      out.chat.total++;
+      out.chat[e.sort ?? "other"] = (out.chat[e.sort ?? "other"] ?? 0) + 1;
+    } else if (e.kind === "effect") {
+      (out.effects[e.alias ?? "other"] ??= []).push(e.name);
+      names.push(e.name);
+    } else if (e.kind === "animation") {
+      out.animations.total++;
+      out.animations[e.source] = (out.animations[e.source] ?? 0) + 1;
+    }
+  }
+  out.effectNames = names.join("|");
+  return out;
 }
