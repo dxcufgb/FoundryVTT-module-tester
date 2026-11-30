@@ -18,7 +18,8 @@ let active = null;
 export const currentRecording = () => active;
 
 /**
- * The watched state of a built setup: each fixture actor as {system, statuses, effects, items}, keyed by alias.
+ * The watched state of a built setup: each fixture actor as {system, statuses, effects, items, token: {x, y}}, keyed by
+ * alias (token: its grid square, for a placed fixture).
  * Items are keyed by their alias, else by a slug of their name. This is the shape expectation paths point into.
  */
 export function snapshotRun(run) {
@@ -35,11 +36,15 @@ export function snapshotRun(run) {
       used.push(key);
       items[key] = plainData(item.system);
     }
+    // Where its token stands, in grid squares: a push, a teleport or a redirected attack shows only here.
+    const token = fromUuidSync(run.aliases[`${name}.token`] ?? "");
+    const size = canvas?.grid?.size || 100;
     snap[name] = {
       system: plainData(actor.system),
       statuses: [...actor.statuses].sort(),
       effects: actor.effects.map(e => e.name).sort(),
-      items
+      items,
+      ...(token ? { token: { x: Math.round(token.x / size), y: Math.round(token.y / size) } } : {})
     };
   }
   return snap;

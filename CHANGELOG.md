@@ -3,6 +3,7 @@
 ## Unreleased
 - Test setups: a fixture's `effects` can list named active effects (`{name, img?, changes?}`) next to status ids, so a test can start with a Rage or a Bladesong.
 - Runs: a roll dialog nothing recorded an answer for presses the module's suggested button when there is one. It used to press Normal whenever Normal came first on the dialog, so a suggested disadvantage rolled one d20.
+- Recording and runs: the watched state has each placed fixture's token square (`npc1.token.x`, `npc1.token.y`), so a push, a teleport or a redirected attack shows in what changed and can be checked.
 
 ## 0.1.0
 - First version: each tested module's suite is saved in its own folder (`tests/dxmt-suite.json`), with `api.loadSuite` and `api.saveSuite`.
