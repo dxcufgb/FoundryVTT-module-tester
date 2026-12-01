@@ -255,7 +255,8 @@ export class Recording {
 
   /** A template placed while an activity is being used: where it went, so the replay places it there too. */
   #onTemplate(doc) {
-    const step = [...this.useSteps.values()].at(-1);
+    // A module's own area placed just after the use (in postUseActivity, after that use's step closed) is the use's too.
+    const step = [...this.useSteps.values()].at(-1) ?? (this.diceStep?.op === "useActivity" ? this.diceStep : null);
     if (!step) return;
     (step.templates ??= []).push({ x: doc.x, y: doc.y, direction: doc.direction, distance: doc.distance });
   }

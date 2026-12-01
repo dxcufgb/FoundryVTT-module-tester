@@ -58,7 +58,11 @@ async function placingTemplates(placements, fn) {
     this.document.updateSource(at);
     return canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [this.document.toObject()]);
   };
-  try { return await fn(); } finally { AbilityTemplate.prototype.drawPreview = original; }
+  const restore = () => { if (AbilityTemplate.prototype.drawPreview !== original) AbilityTemplate.prototype.drawPreview = original; };
+  try { return await fn(); } finally {
+    // A placement left over is a module's own area placed just after the use (unawaited postUseActivity): it gets a moment.
+    if (queue.length) setTimeout(restore, 3000); else restore();
+  }
 }
 
 /**
