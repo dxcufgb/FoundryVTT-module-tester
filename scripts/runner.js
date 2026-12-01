@@ -13,12 +13,13 @@ import { MODULE_ID } from "./suite.js";
 import { buildSetup, teardown, currentRun, trackInRun } from "./fixtures.js";
 import { snapshotRun, currentRecording } from "./recorder.js";
 import { rollRecord, reverseAliases, describeStep } from "./step-rules.js";
-import { diceQueue, takeResult, borrowDie, frontLoad, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, eventSummary } from "./run-rules.js";
+import { diceQueue, takeResult, borrowDie, frontLoad, rollsItself, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, eventSummary } from "./run-rules.js";
 import { findClickTarget } from "./ui.js";
 import { externalValues } from "./world-checks.js";
 
 const SETTLE = 400;
 const STEP_TIMEOUT = 15000;
+const DRAIN = 5000;   // longest wait for the rolls a use makes by itself to take its recorded dice
 const WATCHED = ["ChatMessage", "Actor", "Item", "ActiveEffect", "Token", "Combat", "Combatant", "MeasuredTemplate"];
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -240,6 +241,18 @@ class TestRun {
     while (Date.now() - this.lastEvent < SETTLE && Date.now() - start < STEP_TIMEOUT) await wait(50);
   }
 
+  /**
+   * Waits (at most DRAIN ms) for the rolls a use makes by itself to take its recorded dice. A module's damage after a hit
+   * can land later than a quiet SETTLE; the next step would then replace the queue under it (a combat end empties it and
+   * deletes the fight the damage's riders check), leaving the dice random and the riders off.
+   */
+  async drain() {
+    const start = Date.now();
+    while (this.queue.length && Date.now() - start < DRAIN) await wait(50);
+    if (this.queue.length) this.notes.push(`${this.queue.length} recorded dice weren't used`);
+    else await this.settle();
+  }
+
   // ---- lookups
 
   #doc(alias) { return alias ? fromUuidSync(this.setup.aliases[alias]) : null; }
@@ -353,12 +366,13 @@ class TestRun {
         }
         // Roll steps after it make its rolls themselves; without any (a test that only logs the dice), the use rolls what
         // it rolls when used by hand (dnd5e's subsequent actions), served from the dice log.
-        const ownRolls = this.test.steps.slice(index + 1).find(n => n.kind === "action" && n.op !== "roll" ? true : n.op === "roll")?.op === "roll";
+        const ownRolls = !rollsItself(this.test.steps, index);
         // The placements hold through the settle: a reaction the use sets off places its template or summons there too
         // (Death Throes' blast when its creature drops), after activity.use has returned.
         const results = await clickingCanvas(step.clicks, () => placingTokens(() => placingTemplates(step.templates, async () => {
           const used = await activity.use({ ...structuredClone(step.usage ?? {}), ...(ownRolls ? { subsequentActions: false } : {}) }, { configure: false }, {});
           await this.settle();
+          if (!ownRolls) await this.drain();
           return used;
         })));
         return { usage: step.usage, message: !!results?.message };

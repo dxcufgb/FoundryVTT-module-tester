@@ -87,6 +87,14 @@ export function testsInFolder(tree, folderId) {
   return start ? collect(start) : [];
 }
 
+/**
+ * Whether the use at `index` makes its rolls by itself (an attack's damage the module rolls after the hit): no roll step
+ * follows it before the next other action. Its recorded dice are only taken when those rolls land.
+ */
+export function rollsItself(steps, index) {
+  return steps.slice(index + 1).find(n => n.op === "roll" || (n.kind === "action" && n.op !== "roll"))?.op !== "roll";
+}
+
 /** A roll step's own dice first, then the rest of the queue without one copy of each of them (no die served twice). */
 export function frontLoad(queue, own) {
   const rest = [...queue];

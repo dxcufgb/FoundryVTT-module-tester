@@ -16,7 +16,7 @@ import {
 } from "../scripts/step-rules.js";
 import { checkValue, getPath, recordedValue, toggleExpectation, pruneExpectations, isExternal, parseExternal, screenSelector } from "../scripts/expect-rules.js";
 import {
-  diceQueue, takeResult, borrowDie, frontLoad, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, testsInFolder
+  diceQueue, takeResult, borrowDie, frontLoad, rollsItself, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, testsInFolder
 } from "../scripts/run-rules.js";
 import {
   ADDABLE, FIELDS, fieldsFor, newStep, setStepField, toggleInList, moveStep, addDie, removeDie, encodeItemRef, decodeItemRef
@@ -375,6 +375,14 @@ assert.equal(takeResult(queue, 20), 9);
   assert.equal(borrowDie(steps, 0, 8, taken), undefined);
   assert.deepEqual(taken.get("b"), []);
   assert.equal(borrowDie([steps[0], { id: "u", kind: "action", op: "useActivity", dice: [{ faces: 8, result: 1 }] }], 0, 8, new Map()), undefined);   // only a combat step
+}
+// A use whose damage the module rolls by itself waits for its dice; one with roll steps after it doesn't (they roll them).
+{
+  const use = { id: "u", kind: "action", op: "useActivity" };
+  assert.equal(rollsItself([use, { id: "w", kind: "action", op: "wait" }, { id: "e", kind: "action", op: "combat", do: "end" }], 0), true);
+  assert.equal(rollsItself([use, { id: "c", kind: "checkpoint", op: "checkpoint" }, { id: "r", kind: "action", op: "roll" }], 0), false);
+  assert.equal(rollsItself([use, { id: "d", kind: "observation", op: "dialog" }, { id: "r", kind: "action", op: "roll" }], 0), false);
+  assert.equal(rollsItself([use], 0), true);
 }
 assert.equal(takeResult(queue, 8), undefined);                  // no d8 queued: left random
 assert.equal(takeResult([], 20), undefined);
