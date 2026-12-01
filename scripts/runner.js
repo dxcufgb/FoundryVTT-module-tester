@@ -412,6 +412,9 @@ class TestRun {
         return { tokenId: token?.id, sceneId: scene.id, actorId: token?.actorId, initiative: c.initiative };
       }));
       await combat.startCombat();
+      // The tracker views it (game.combat can still be the last test's deleted fight) and modules finish their turn start.
+      await ui.combat?.render({ combat }).catch?.(() => null);
+      await this.settle();
       return { combatants: step.combatants.map(c => c.alias) };
     }
     const combat = game.combats.find(c => c.started && c.scene?.id === canvas.scene?.id);
@@ -421,6 +424,7 @@ class TestRun {
     const turn = combat.turns.findIndex(c => c.actor?.uuid === actor?.uuid);
     if (turn < 0) throw new Error(`${step.turnOf} isn't in the combat`);
     await combat.update({ round: step.round, turn });
+    await this.settle();   // modules' turn-start work lands before the next step
     return { round: step.round, turnOf: step.turnOf };
   }
 
