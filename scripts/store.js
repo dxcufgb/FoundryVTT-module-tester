@@ -29,7 +29,12 @@ export async function saveSuite(moduleId, suite) {
     if (!/EEXIST|already exists/i.test(String(err?.message ?? err))) throw err;
   }
   const file = new File([serializeSuite(saved)], SUITE_FILE, { type: "application/json" });
-  const result = await FilePicker().upload("data", dir, file, {}, { notify: false });
+  // A large suite's upload can go unanswered now and then (tens of MB): two more tries before giving up.
+  let result = null;
+  for (let tries = 0; tries < 3 && !result?.path; tries++) {
+    if (tries) await new Promise(resolve => setTimeout(resolve, 3000 * tries));
+    result = await FilePicker().upload("data", dir, file, {}, { notify: false }).catch(err => ({ message: err?.message ?? String(err) }));
+  }
   if (!result?.path) throw new Error(`${t("SaveFailed")}: ${result?.message ?? "no response"}`);
   return saved;
 }

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Saving a suite tries the upload up to three times before reporting it failed. A large suite's upload sometimes got no answer, which stopped a long run.
 - Runs: a combat step that starts a fight or changes the turn waits for the tracker to show the new combat and for modules' turn-start work to settle before the next step, so a module reading `game.combat` doesn't see the last test's deleted fight.
 - Recording and runs: an area a module places just after a use (in `postUseActivity`, once the use's step has closed: a spell's zone) is recorded on that use, and the replay places it there; a leftover placement gets 3 seconds after the step.
 - Runs: each step's record has `events`, a summary of what the automation did during it (rolls by kind, damage types, saves by ability and by creature, chat cards, effect names, animations from the suite, Sequencer and Automated Animations). A checkpoint's covers everything since the one before. Tests check it through `step.events.…` paths.
