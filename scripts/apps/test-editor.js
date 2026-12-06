@@ -212,7 +212,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
           expects: expects.map((e, k) => {
             const st = this.#expectStatus(i, e);
             return {
-              k, path: e.path, value: formatValue(e.value), needsValue: !["exists", "absent"].includes(e.op),
+              k, path: e.path, value: formatValue(e.value), needsValue: !["exists", "absent", "changed"].includes(e.op),
               ops: OPS.map(op => ({ op, label: OP_LABELS[op], selected: op === e.op })),
               status: st.status, tooltip: this.#statusTooltip(st)
             };
@@ -492,7 +492,7 @@ export class TestEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   #expectStatus(stepIndex, exp) {
     if (isExternal(exp.path)) return { status: "unknown", seen: "", external: true };
     const recorded = recordedValue(this.test.steps ?? [], stepIndex, exp.path ?? "");
-    if (!exp.path || (!recorded.known && !["exists", "absent"].includes(exp.op))) return { status: "unknown", seen: "" };
+    if (!exp.path || exp.op === "changed" || (!recorded.known && !["exists", "absent"].includes(exp.op))) return { status: "unknown", seen: "" };
     const pass = checkValue(recorded.known ? recorded.value : undefined, exp.op, exp.value);
     return { status: pass ? "pass" : "fail", seen: recorded.known ? valueHint({ leaf: true, value: recorded.value }) : "–" };
   }

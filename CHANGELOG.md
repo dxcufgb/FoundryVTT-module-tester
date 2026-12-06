@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Recording and runs: an item's activities with uses of their own show in the watched state as `<alias>.items.<item>.activities.<id>.uses` (`spent`, `max`, `value`), so a use that spends an activity's uses shows in what changed. Activities without uses stay out.
+- Recording and runs: every token on the run scene that isn't a fixture's (a summon, a proxy an ability moves) shows its grid square as `scene.others.<slug of its name>` (`spectral-mind`, a repeat `spectral-mind2`). New check **changed**: the value differs from the last checkpoint before the step (or the start); Optimise suggests it for these squares, since a summon lands where it can.
+- Runs: an update step with `token: true` changes the actor's placed token (`{op: "update", actor: "pc1", token: true, values: {…}}`), and `"@alias:<alias>"` in an update's values becomes that alias's uuid, `"@alias:<alias>.id"` its id (`"@alias:pc2.token.id"`: pc2's token id, for a mount).
 - Saving a suite tries the upload up to three times before reporting it failed. A large suite's upload sometimes got no answer, which stopped a long run.
 - Runs: a combat step that starts a fight or changes the turn waits for the tracker to show the new combat and for modules' turn-start work to settle before the next step, so a module reading `game.combat` doesn't see the last test's deleted fight.
 - Recording and runs: an area a module places just after a use (in `postUseActivity`, once the use's step has closed: a spell's zone) is recorded on that use, and the replay places it there; a leftover placement gets 3 seconds after the step.

@@ -49,11 +49,13 @@ export function chatMatches(recorded, actual) {
  * Checks a step's expected values against the state after it ran (`state`, as snapshotRun gives it) and its own
  * record (`record`, for "step.…" paths). Returns [{path, op, expected, actual, pass}].
  */
-export function checkStep(expectations = [], state = {}, record = {}, external = {}) {
+export function checkStep(expectations = [], state = {}, record = {}, external = {}, before = {}) {
   return expectations.filter(e => e.path).map(e => {
     const actual = isExternal(e.path) ? external[e.path]
       : e.path.startsWith("step.") ? getPath(record, e.path.slice(5)) : getPath(state, e.path);
-    return { path: e.path, op: e.op, expected: e.value, actual: actual ?? null, pass: checkValue(actual, e.op, e.value) };
+    // "changed" compares with the state at the last checkpoint (`before`), not with a stored value.
+    const expected = e.op === "changed" ? getPath(before, e.path) ?? null : e.value;
+    return { path: e.path, op: e.op, expected, actual: actual ?? null, pass: checkValue(actual, e.op, expected) };
   });
 }
 
