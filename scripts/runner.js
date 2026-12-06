@@ -412,7 +412,12 @@ class TestRun {
       case "rest": await actor[step.rest === "long" ? "longRest" : "shortRest"]({ dialog: false, chat: false }); return { rest: step.rest };
       case "checkpoint": return {};
       case "wait": await wait(Math.min(Number(step.ms) || 0, STEP_TIMEOUT - 1000)); return {};
-      case "click": findClickTarget(step).click(); return {};   // a dialog it opens is answered by the next dialog step
+      case "click": {   // a dialog it opens is answered by the next dialog step
+        // The tokens the button acts on (dnd5e's Transform: the controlled ones), controlled first.
+        (step.control ?? []).forEach((alias, i) => this.#token(alias)?.control({ releaseOthers: i === 0 }));
+        findClickTarget(step).click();
+        return {};
+      }
       default: return { skipped: true };
     }
   }
