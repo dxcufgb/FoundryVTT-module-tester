@@ -44,7 +44,9 @@ export function snapshotRun(run) {
       statuses: [...actor.statuses].sort(),
       effects: actor.effects.map(e => e.name).sort(),
       items,
-      ...(token ? { token: { x: Math.round(token.x / size), y: Math.round(token.y / size) } } : {})
+      // A token now played by another actor (dnd5e's transform, polymorph): that actor's name, under the token.
+      ...(token ? { token: { x: Math.round(token.x / size), y: Math.round(token.y / size),
+        ...(token.actorId && token.actorId !== actor.id ? { actor: game.actors?.get(token.actorId)?.name ?? token.actorId } : {}) } } : {})
     };
   }
   // How many tokens the run's scene has: a summon or a transformation into a new creature shows only here. And where
