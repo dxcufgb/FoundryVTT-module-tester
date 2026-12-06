@@ -54,13 +54,16 @@ export function clickTarget(target) {
   };
 }
 
-/** The button a click step names, in its open window. Throws when the window or the button isn't there. */
+/**
+ * The button a click step names, in its open window. Throws when the window or the button isn't there. `last: true`
+ * takes the newest one (a chat card's button in the ChatLog: the card the test just posted, not an older one).
+ */
 export function findClickTarget(step) {
   const app = findApp(step.app);
   if (!app) throw new Error(`the ${step.app} window isn't open`);
   const buttons = [...app.element.querySelectorAll(`[data-action="${CSS.escape(step.action ?? "")}"]`)]
     .filter(b => !b.closest(".window-header"));
-  const pick = !step.rowId && !step.rowLabel ? buttons[0]
+  const pick = step.last ? buttons.at(-1) : !step.rowId && !step.rowLabel ? buttons[0]
     : buttons.find(b => rowOf(b)?.dataset.id === step.rowId) ?? buttons.find(b => rowOf(b) && rowLabel(rowOf(b)) === step.rowLabel);
   if (!pick) throw new Error(`no "${step.label ?? step.action}" button${step.rowLabel ? ` on "${step.rowLabel}"` : ""} in ${step.app}`);
   return pick;
