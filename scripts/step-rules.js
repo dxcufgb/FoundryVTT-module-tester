@@ -7,6 +7,9 @@
 //                · effect {actor, status, active} · createItem {actor, data} · deleteItem {actor, item}
 //                · combat {do: "start", combatants: [{alias, initiative}] | "turn", round, turnOf | "end", dice?}
 //                · rest {actor, rest: "short" | "long"}
+//                update with token: true changes the actor's placed token instead ({actor, token: true, values});
+//                "@alias:<alias>" in values becomes that alias's uuid, "@alias:<alias>.id" its document id
+//                ("@alias:pc2.token.id": pc2's token id)
 //   observation  dialog {app, title, answer?} · chat {speaker, messageType, rollType, flavor, text, totals}
 //   checkpoint   {label}
 //   changes      what the watched state looked like after the burst this step ended: {path: {from, to}}
@@ -17,6 +20,8 @@ const SKIP_KEYS = new Set(["parent", "_source", "schema", "apps", "collection"])
 /**
  * A JSON-safe copy of live data, derived values included (DataModels keep them as own properties).
  * Sets become sorted arrays, Maps objects; documents, DOM nodes, functions and `_private` keys are left out.
+ * A PseudoDocument (a dnd5e activity) with its own uses keeps only `{uses: {spent, max, value}}`, so a use that spends
+ * an activity's uses shows in the diff; one without uses (max empty) is left out like a document.
  */
 export function plainData(value, depth = 12, seen = new WeakSet()) {
   if (value === null || typeof value !== "object") {
@@ -24,10 +29,17 @@ export function plainData(value, depth = 12, seen = new WeakSet()) {
     if (typeof value === "number" && !Number.isFinite(value)) return null;
     return value;
   }
-  if (depth <= 0 || seen.has(value) || value.documentName || value.nodeType) return undefined;
+  if (depth <= 0 || seen.has(value) || value.nodeType) return undefined;
+  if (value.documentName) {
+    const Doc = globalThis.foundry?.abstract?.Document;
+    if (!Doc || value instanceof Doc || !value.uses?.max) return undefined;
+    const { spent, max, value: left } = value.uses;
+    return { uses: plainData({ spent, max, value: left }, depth - 1, seen) };
+  }
   seen.add(value);
   if (value instanceof Set) return [...value].map(v => plainData(v, depth - 1, seen)).sort();
-  if (value instanceof Map) value = Object.fromEntries(value);
+  // A Foundry Collection is a Map whose iterator yields values: its entries() gives the pairs.
+  if (value instanceof Map) value = Object.fromEntries(value.entries());
   if (Array.isArray(value)) return value.map(v => plainData(v, depth - 1, seen) ?? null);
   const out = {};
   for (const key of Object.keys(value)) {
@@ -156,7 +168,7 @@ export function describeStep(step) {
     case "move": return `${step.token} moves to ${step.x}, ${step.y}`;
     case "update": {
       const keys = Object.keys(step.values ?? {});
-      return `${step.actor}${step.item ? `.${itemName(step.item)}` : ""}: ${keys.slice(0, 2).join(", ")}${keys.length > 2 ? ` +${keys.length - 2}` : ""}`;
+      return `${step.actor}${step.token ? ".token" : step.item ? `.${itemName(step.item)}` : ""}: ${keys.slice(0, 2).join(", ")}${keys.length > 2 ? ` +${keys.length - 2}` : ""}`;
     }
     case "effect": return `${step.actor} ${step.active ? "gains" : "loses"} ${step.status}`;
     case "createItem": return `${step.actor} gets ${step.data?.name ?? "an item"}`;

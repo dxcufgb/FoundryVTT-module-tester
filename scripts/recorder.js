@@ -47,9 +47,21 @@ export function snapshotRun(run) {
       ...(token ? { token: { x: Math.round(token.x / size), y: Math.round(token.y / size) } } : {})
     };
   }
-  // How many tokens the run's scene has: a summon or a transformation into a new creature shows only here.
-  const scene = fromUuidSync(Object.entries(run.aliases).find(([k]) => k.endsWith(".token"))?.[1] ?? "")?.parent;
-  if (scene && !("scene" in snap)) snap.scene = { tokens: scene.tokens.size };
+  // How many tokens the run's scene has: a summon or a transformation into a new creature shows only here. And where
+  // every token that isn't a fixture's stands (a summon, a proxy an ability moves), keyed by a slug of its name
+  // (spectral-mind, spectral-mind2, … in scene order). Expect these with "changed": a summon lands where it can.
+  const fixtureTokens = new Set(Object.entries(run.aliases).filter(([k]) => k.endsWith(".token")).map(([, uuid]) => uuid));
+  const scene = fromUuidSync([...fixtureTokens][0] ?? "")?.parent;
+  if (scene && !("scene" in snap)) {
+    snap.scene = { tokens: scene.tokens.size };
+    const size = scene.grid?.size || 100;
+    const others = {};
+    for (const t of scene.tokens) {
+      if (fixtureTokens.has(t.uuid)) continue;
+      others[uniqueAlias(slug(t.name), Object.keys(others))] = { x: Math.round(t.x / size), y: Math.round(t.y / size) };
+    }
+    if (Object.keys(others).length) snap.scene.others = others;
+  }
   return snap;
 }
 

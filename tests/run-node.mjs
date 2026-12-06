@@ -567,3 +567,43 @@ assert.deepEqual(resolveAliasRefs({ flags: { m: { sourceActor: "@alias:pc1", oth
   assert.equal(s.animations.total, 2); assert.equal(s.animations.suite, 1);
   assert.equal(eventSummary([]).rolls.attack, 0);
 }
+
+// plainData: a PseudoDocument (dnd5e activity) with uses keeps only {uses: {spent, max, value}}; real Documents and
+// activities without uses are left out.
+{
+  class Document {}
+  globalThis.foundry = { abstract: { Document } };
+  const realDoc = Object.assign(new Document(), { documentName: "ActiveEffect", name: "x" });
+  const act = (uses) => ({ documentName: "Activity", name: "Move Mind", uses, damage: { parts: [] } });
+  const acts = new Map([["a1", act({ spent: 1, max: 3, value: 2, recovery: [{ period: "lr" }] })], ["a2", act({ spent: 0, max: "", value: 0 })]]);
+  assert.deepEqual(plainData({ activities: acts, effect: realDoc }), { activities: { a1: { uses: { spent: 1, max: 3, value: 2 } } } });
+  delete globalThis.foundry;
+  assert.deepEqual(plainData({ a: act({ spent: 1, max: 3 }) }), {}, "without foundry every documentName is left out");
+}
+
+// resolveAliasRefs: "@alias:<alias>.id" is that document's id (a token id for mountedOn).
+assert.deepEqual(resolveAliasRefs({ "flags.m.mountedOn": "@alias:pc2.token.id", none: "@alias:pc9.token.id" },
+  { "pc2.token": "Scene.s1.Token.t2" }), { "flags.m.mountedOn": "t2", none: "@alias:pc9.token.id" });
+
+// "changed": compared with the state at the last checkpoint, not with a stored value.
+{
+  const exps = [{ path: "scene.others.spectral-mind", op: "changed", value: null }];
+  const now = { scene: { others: { "spectral-mind": { x: 4, y: 2 } } } };
+  assert.equal(checkStep(exps, now, {}, {}, { scene: { others: { "spectral-mind": { x: 1, y: 2 } } } })[0].pass, true);
+  assert.equal(checkStep(exps, now, {}, {}, now)[0].pass, false);
+  assert.equal(checkStep(exps, now, {}, {}, {})[0].pass, true, "appearing counts as a change");
+  assert.ok(!checkValue(undefined, "changed", null));
+}
+
+// Optimiser: a non-fixture token's square is suggested once as "changed"; a token update never merges with an actor update.
+{
+  const t = { setup: { fixtures: [] }, expect: {}, steps: [
+    { id: "1", op: "useActivity", actor: "pc1", changes: { "scene.others.spectral-mind.x": { from: 1, to: 4 }, "scene.others.spectral-mind.y": { from: 2, to: 3 } } },
+    { id: "2", op: "update", actor: "pc1", values: { "system.attributes.hp.value": 3 } },
+    { id: "3", op: "update", actor: "pc1", token: true, values: { "flags.m.mountedOn": "@alias:pc2.token.id" } }
+  ] };
+  const p = proposeOptimisations(t);
+  assert.deepEqual(p.filter(x => x.pass === "suggest").map(x => x.text), ["step 1: scene.others.spectral-mind changed null"]);
+  assert.equal(p.filter(x => x.pass === "merge").length, 0);
+  assert.equal(describeStep(t.steps[2]), "pc1.token: flags.m.mountedOn");
+}

@@ -11,6 +11,7 @@
 //   instead of being rolled twice.
 import { MODULE_ID } from "./suite.js";
 import { buildSetup, teardown, currentRun, trackInRun } from "./fixtures.js";
+import { resolveAliasRefs } from "./fixture-rules.js";
 import { snapshotRun, currentRecording } from "./recorder.js";
 import { rollRecord, reverseAliases, describeStep } from "./step-rules.js";
 import { diceQueue, takeResult, borrowDie, frontLoad, rollsItself, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, eventSummary } from "./run-rules.js";
@@ -77,7 +78,8 @@ export async function placingTokens(fn) {
   TP.place = async config => {
     const origin = config.origin?.object ?? config.origin;
     const size = canvas.grid?.size ?? 100;
-    return (config.tokens ?? []).map((prototypeToken, i) => ({ prototypeToken, rotation: 0,
+    // index: dnd5e's appendNumber numbering reads it (TokenPlacement.adjustAppendedNumber).
+    return (config.tokens ?? []).map((prototypeToken, i) => ({ prototypeToken, rotation: 0, index: { total: i, unique: i },
       x: (origin?.document?.x ?? origin?.x ?? 0) + (i + 1) * size, y: (origin?.document?.y ?? origin?.y ?? 0) + size }));
   };
   // A summon or transform by CR asks for a creature in dnd5e's Compendium Browser: take the first one it lists.
@@ -385,9 +387,10 @@ class TestRun {
         return { x: step.x, y: step.y };
       }
       case "update": {
-        const target = step.item ? this.#item(actor, step.item) : actor;
+        const target = step.token ? this.#doc(`${step.actor}.token`) : step.item ? this.#item(actor, step.item) : actor;
         if (!target) throw new Error(`nothing to update for ${step.actor}`);
-        await target.update(structuredClone(step.values ?? {}));   // Foundry expands (mutates) what it's given
+        // A copy (Foundry expands, mutates, what it's given), with "@alias:pc2.token.id" made pc2's token id.
+        await target.update(resolveAliasRefs(structuredClone(step.values ?? {}), this.setup.aliases));
         return { values: step.values };
       }
       case "effect": await actor.toggleStatusEffect(step.status, { active: step.active }); return {};
@@ -493,6 +496,7 @@ class TestRun {
     this.setup = currentRun();
     this.aliasOf = reverseAliases(this.setup.aliases);
     this.install();
+    let atCheckpoint = snapshotRun(this.setup);   // what "changed" expectations compare with
     try {
       for (const [index, step] of (this.test.steps ?? []).entries()) {
         this.index = index;
@@ -517,7 +521,9 @@ class TestRun {
         const expected = this.test.expect?.[step.id];
         const stepRecord = { ...step, ...record };
         const outside = error ? {} : await externalValues(expected, { aliases: this.setup.aliases, record: stepRecord }, n => this.notes.push(n));
-        const checks = error ? [] : checkStep(expected, snapshotRun(this.setup), stepRecord, outside);
+        const state = error ? null : snapshotRun(this.setup);
+        const checks = error ? [] : checkStep(expected, state, stepRecord, outside, atCheckpoint);
+        if (state && step.kind === "checkpoint") atCheckpoint = state;
         const status = stepStatus({ error, skipped: record.skipped && !checks.length, checks, missing: record.missing });
         if (record.note) this.notes.push(record.note);
         if (record.missing) this.notes.push(step.op === "chat" ? "no matching chat message" : "the dialog didn't appear");

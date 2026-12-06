@@ -74,10 +74,18 @@ export function cleanDocData(data) {
 
 /**
  * A value that names another fixture's actor: every string "@alias:<alias>" inside it becomes that alias's uuid (a
- * grapple whose source is the holder: flags.<module>.sourceActor "@alias:pc1"). Unknown aliases stay as they are.
+ * grapple whose source is the holder: flags.<module>.sourceActor "@alias:pc1"); "@alias:<alias>.id" becomes its document id
+ * ("@alias:pc2.token.id"). Unknown aliases stay as they are.
  */
 export function resolveAliasRefs(value, aliases = {}) {
-  if (typeof value === "string") return value.startsWith("@alias:") ? (aliases[value.slice(7)] ?? value) : value;
+  if (typeof value === "string") {
+    if (!value.startsWith("@alias:")) return value;
+    const ref = value.slice(7);
+    if (ref in aliases) return aliases[ref];
+    // "<alias>.id": the document id alone (the last part of its uuid), for fields that hold an id ("@alias:pc2.token.id").
+    const uuid = ref.endsWith(".id") ? aliases[ref.slice(0, -3)] : undefined;
+    return uuid ? uuid.split(".").pop() : value;
+  }
   if (Array.isArray(value)) return value.map(v => resolveAliasRefs(v, aliases));
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolveAliasRefs(v, aliases)]));
   return value;
