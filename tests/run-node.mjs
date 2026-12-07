@@ -607,3 +607,44 @@ assert.deepEqual(resolveAliasRefs({ "flags.m.mountedOn": "@alias:pc2.token.id", 
   assert.equal(p.filter(x => x.pass === "merge").length, 0);
   assert.equal(describeStep(t.steps[2]), "pc1.token: flags.m.mountedOn");
 }
+
+// A step that timed out: its use never returns, so the wrappers' finally never runs. abortPatches must put dnd5e's
+// TokenPlacement.place, CompendiumBrowser.select and AbilityTemplate#drawPreview back and stop the canvas click pump.
+{
+  const { placingTokens, placingTemplates, clickingCanvas, abortPatches } = await import("../scripts/runner.js");
+  const place = () => "place", select = () => "select", drawPreview = function () { return "draw"; };
+  const offs = [];
+  globalThis.Hooks = { on: () => 7, off: (name, id) => offs.push([name, id]) };
+  globalThis.dnd5e = {
+    canvas: { TokenPlacement: { place }, AbilityTemplate: class { } },
+    applications: { CompendiumBrowser: Object.assign(class { }, { select }) }
+  };
+  dnd5e.canvas.AbilityTemplate.prototype.drawPreview = drawPreview;
+  let polls = 0;
+  globalThis.canvas = { stage: { listenerCount: () => { polls++; return 0; } }, grid: { size: 100 } };
+  const never = () => new Promise(() => {});
+  clickingCanvas([{ x: 1, y: 1 }], () => placingTokens(() => placingTemplates([{ x: 0, y: 0 }], never)));
+  await new Promise(r => setTimeout(r, 0));
+  assert.notEqual(dnd5e.canvas.TokenPlacement.place, place);
+  assert.notEqual(dnd5e.applications.CompendiumBrowser.select, select);
+  assert.notEqual(dnd5e.canvas.AbilityTemplate.prototype.drawPreview, drawPreview);
+  abortPatches();
+  assert.equal(dnd5e.canvas.TokenPlacement.place, place);
+  assert.equal(dnd5e.applications.CompendiumBrowser.select, select);
+  assert.equal(dnd5e.canvas.AbilityTemplate.prototype.drawPreview, drawPreview);
+  assert.deepEqual(offs, [["createActor", 7]]);
+  const after = polls;
+  await new Promise(r => setTimeout(r, 400));
+  assert.equal(polls, after);   // the pump stopped
+
+  // A pending delayed template restore runs before the next use patches, so that use never keeps the old patch.
+  let release;
+  const p = placingTemplates([{ x: 0, y: 0 }, { x: 1, y: 1 }], () => new Promise(r => { release = r; }));
+  await new Promise(r => setTimeout(r, 0));
+  release(); await p;   // a placement left over: the restore waits 3 s
+  const q = placingTemplates([{ x: 0, y: 0 }], async () => {});
+  await q;   // it left one over too
+  abortPatches();
+  assert.equal(dnd5e.canvas.AbilityTemplate.prototype.drawPreview, drawPreview);
+  console.log("runner patches: all checks passed");
+}

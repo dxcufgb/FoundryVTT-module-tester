@@ -88,6 +88,9 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
   With `pauseOnFailure` (default on) the first fail/error step ends the run: later steps become `notrun`, nothing
   is torn down, the test scene is viewed and the sidebar shows chat; `result.paused = {stepIndex}`; `runTests`
   stops there.
+  A step that times out (`STEP_TIMEOUT`) keeps running in the background, so at the timeout `abortPatches()` undoes
+  every wrapper patch still registered in `patches` (each wrapper registers its undo and removes it when it ends) and
+  the windows opened during the step are closed (`#closeOpenedSince`). `install` tracks every `createActor` in the run.
 - `scripts/apps/results-app.js` – the results window (live progress via `dxmtTestProgress`); while a stopped run's
   setup is in the world it shows where it stopped, links the actors and offers Tear down.
 - `scripts/apps/data-viewer.js` – "Show data (JSON)" for an actor (GM only), from `getActorContextOptions` and

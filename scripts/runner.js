@@ -26,6 +26,15 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export const RESULTS_SETTING = "results";
 
+// Undo functions of the patches a step's wrappers put in place (placingTemplates, placingTokens, clickingCanvas). A
+// wrapper removes its own when it ends; a step that times out never gets there, so the runner calls abortPatches.
+const patches = new Set();
+
+/** Restores every patch still in place and stops the canvas click pump (a step timed out and its use never returned). */
+export function abortPatches() {
+  for (const undo of [...patches]) undo();
+}
+
 /**
  * Runs `fn` while closing (and noting on the result) any prompt that opens: other modules react to the test scene
  * being created or the previous scene viewed again (a soundtrack module asking about it, say). The run caused
@@ -49,10 +58,12 @@ async function closingPrompts(result, phase, fn) {
  * Runs `fn` with dnd5e's template placement answered from the recording: each template the activity wants placed is
  * created where the recorded one went, without waiting for the mouse. One the recording didn't place is skipped.
  */
-async function placingTemplates(placements, fn) {
+let restoreTemplates = null;
+export async function placingTemplates(placements, fn) {
   const AbilityTemplate = globalThis.dnd5e?.canvas?.AbilityTemplate;
   if (!placements?.length || !AbilityTemplate) return fn();
   const queue = structuredClone(placements);
+  restoreTemplates?.();   // an earlier use's delayed restore still pending: this one must not save its patch as the original
   const original = AbilityTemplate.prototype.drawPreview;
   AbilityTemplate.prototype.drawPreview = function () {
     const at = queue.shift();
@@ -60,7 +71,12 @@ async function placingTemplates(placements, fn) {
     this.document.updateSource(at);
     return canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [this.document.toObject()]);
   };
-  const restore = () => { if (AbilityTemplate.prototype.drawPreview !== original) AbilityTemplate.prototype.drawPreview = original; };
+  const restore = restoreTemplates = () => {
+    patches.delete(restore);
+    if (restoreTemplates === restore) restoreTemplates = null;
+    AbilityTemplate.prototype.drawPreview = original;
+  };
+  patches.add(restore);
   try { return await fn(); } finally {
     // A placement left over is a module's own area placed just after the use (unawaited postUseActivity): it gets a moment.
     if (queue.length) setTimeout(restore, 3000); else restore();
@@ -98,7 +114,9 @@ export async function placingTokens(fn) {
     });
   });
   const hook = Hooks.on("createActor", doc => trackInRun(doc.uuid));
-  try { return await fn(); } finally { TP.place = original; if (CB) CB.select = select; Hooks.off("createActor", hook); }
+  const restore = () => { patches.delete(restore); TP.place = original; if (CB) CB.select = select; Hooks.off("createActor", hook); };
+  patches.add(restore);
+  try { return await fn(); } finally { restore(); }
 }
 
 /**
@@ -130,13 +148,15 @@ export async function clickingCanvas(next, fn) {
       waiting = false;
     }
   };
+  const stop = () => { patches.delete(stop); done = true; };
+  patches.add(stop);
   pump();
   try { return await fn(); } finally {
     // A pick may open after the use returns (a module's on-use action, Misty Step's teleport, a reaction's): keep
     // answering a moment, while one is open, and while recorded clicks are left (at most 10 s).
     await wait(500);
-    for (let t = 0; t < 100 && (stage.listenerCount("pointerdown") > base || queue?.length); t++) await wait(100);
-    done = true;
+    for (let t = 0; t < 100 && !done && (stage.listenerCount("pointerdown") > base || queue?.length); t++) await wait(100);
+    stop();
   }
 }
 
@@ -192,6 +212,8 @@ class TestRun {
     on("createChatMessage", this.#onChat);
     on("dnd5e.postRollConfiguration", this.#onRoll);
     on("renderApplicationV2", this.#onDialog);
+    // World actors the run makes (a summon, a transformation) go to teardown, also when a timed-out step makes them late.
+    on("createActor", doc => trackInRun(doc.uuid));
     // What the automation did, for "step.events.…" checks (eventSummary): rolls by kind, chat cards, effects, animations.
     this.events = [];
     this.sinceCheckpoint = [];
@@ -272,6 +294,15 @@ class TestRun {
     // utilities), else the first of its type.
     return list?.get(ref?.id) ?? list?.find(a => a.type === ref?.type && a.name === ref?.name)
       ?? list?.find(a => a.type === ref?.type) ?? null;
+  }
+
+  /** Closes the windows opened since `before` (a dialog, the Compendium Browser), not sheets or this module's own. */
+  #closeOpenedSince(before) {
+    for (const [id, app] of foundry.applications.instances) {
+      if (before.has(id) || app.document || /^(SuiteApp|TestEditor|RecorderBar|ResultsApp|DataViewer)$/.test(app.constructor.name)) continue;
+      this.notes.push(`closed ${app.title || app.constructor.name}, left open by the timed-out step`);
+      app.close();
+    }
   }
 
   /** The answer the dialog step right before a roll recorded (advantage, attack mode, critical…). */
@@ -509,11 +540,18 @@ class TestRun {
         const t0 = Date.now();
         let record = {};
         let error = null;
+        const opened = new Set(foundry.applications.instances.keys());
+        let timer;
         try {
           record = await Promise.race([
             this.#execute(step, index),
-            wait(STEP_TIMEOUT).then(() => { throw new Error("timed out"); })
-          ]) ?? {};
+            new Promise((resolve, reject) => { timer = setTimeout(() => {
+              // The step's promise keeps running: nothing it patched or opened may outlive it into later steps or tests.
+              abortPatches();
+              this.#closeOpenedSince(opened);
+              reject(new Error("timed out"));
+            }, STEP_TIMEOUT); })
+          ]).finally(() => clearTimeout(timer)) ?? {};
           await this.settle();
           // The step's events; a checkpoint gets everything since the one before it.
           const own = this.events.splice(0);
