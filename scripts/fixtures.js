@@ -98,7 +98,9 @@ export async function buildSetup(test, moduleId) {
       const tokens = [];
       for (const [fx, actor] of placed) {
         const token = await actor.getTokenDocument({ x: fx.token.x * GRID, y: fx.token.y * GRID });
-        tokens.push(token.toObject());
+        // A sort of its own, in fixture order: Foundry orders tokens on the canvas by sort before which one is selected
+        // or hovered, so a list a module builds from canvas.tokens.placeables (a pick list) stays in one order.
+        tokens.push({ ...token.toObject(), sort: tokens.length });
       }
       const created = await scene.createEmbeddedDocuments("Token", tokens);
       // By actor, not by position in the list: Foundry doesn't promise to return them in the order given.
