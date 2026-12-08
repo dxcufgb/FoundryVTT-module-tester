@@ -427,6 +427,21 @@ class TestRun {
       case "effect": await actor.toggleStatusEffect(step.status, { active: step.active }); return {};
       case "createItem": await actor.createEmbeddedDocuments("Item", [structuredClone(step.data)]); return {};
       case "deleteItem": await this.#item(actor, step.item)?.delete(); return {};
+      case "enchant": {   // the enchantment dropped on an item from its use's card (dnd5e's enchant activity)
+        const by = this.#doc(step.by) ?? actor;
+        const source = this.#item(by, step.item);
+        const activity = this.#activity(source, step.activity);
+        const target = this.#item(actor, step.target);
+        if (!activity || !target) throw new Error(`${activity ? `${step.actor} has no item to enchant` : `${step.by} has no enchant activity`}`);
+        // The profile the recording used, else the first one the use offers (an item made at setup gets new effect ids).
+        const profile = source.effects.has(step.profile) ? step.profile : activity.availableEnchantments?.[0]?._id ?? activity.effects?.[0]?._id;
+        const chatMessage = game.messages.contents.findLast(m => m.getFlag("dnd5e", "activity.uuid") === activity.uuid);
+        const concentration = step.concentration ? by.effects.find(e => e.statuses.has("concentrating")) ?? null : null;
+        const effect = await activity.applyEnchantment(profile, target, { chatMessage, concentration, strict: false });
+        await this.settle();
+        if (!effect) throw new Error(`the enchantment didn't land on ${target.name}`);
+        return { enchanted: target.name };
+      }
       case "dialog": {
         if (CONFIG_DIALOG.test(step.app)) return { skipped: true, answer: step.answer };
         const start = Date.now();

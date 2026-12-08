@@ -173,6 +173,7 @@ export function describeStep(step) {
     case "effect": return `${step.actor} ${step.active ? "gains" : "loses"} ${step.status}`;
     case "createItem": return `${step.actor} gets ${step.data?.name ?? "an item"}`;
     case "deleteItem": return `${step.actor} loses ${itemName(step.item)}`;
+    case "enchant": return `${step.by ?? step.actor}'s ${itemName(step.item)} enchants ${step.actor}'s ${itemName(step.target)}`;
     case "dialog": return `dialog: ${step.title ?? step.app}${step.answer?.button ? ` → ${step.answer.button}` : ""}`;
     case "chat": return `chat: ${step.speaker ?? "?"}${step.flavor ? ` — ${step.flavor}` : ""}`;
     case "checkpoint": return `checkpoint${step.label ? `: ${step.label}` : ""}`;

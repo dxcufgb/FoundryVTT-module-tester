@@ -241,6 +241,8 @@ assert.deepEqual(cleanChanges({ _id: "x", system: { attributes: { hp: { value: 5
 
 assert.equal(describeStep({ op: "useActivity", actor: "npc1", item: { name: "Scimitar" }, activity: { name: "Attack" }, targets: ["pc1"] }),
   "npc1 uses Scimitar (Attack) → pc1");
+assert.equal(describeStep({ op: "enchant", actor: "pc1", by: "pc1", item: { alias: "item" }, target: { alias: "weapon" } }),
+  "pc1's item enchants pc1's weapon");
 assert.equal(describeStep({ op: "roll", actor: "pc1", type: "skill", skill: "acr", advantageMode: 1, rolls: [{ total: 9 }] }),
   "pc1 rolls skill acr (advantage): 9");
 assert.equal(describeStep({ op: "roll", actor: "npc1", type: "attack", activity: { id: "a" }, item: { alias: "scimitar" }, rolls: [{ total: 18 }] }),

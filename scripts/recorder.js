@@ -338,10 +338,22 @@ export class Recording {
   }
 
   #onEffect(doc, active, userId) {
-    if (userId !== game.user.id || this.inAction || !doc.statuses?.size) return;
+    if (userId !== game.user.id || this.inAction) return;
+    if (doc.type === "enchantment" && doc.parent instanceof Item) return active ? this.#onEnchant(doc) : undefined;
+    if (!doc.statuses?.size) return;
     const actor = this.#aliasOf(doc.parent);
     if (!actor) return;
     for (const status of doc.statuses) this.#push({ kind: "action", op: "effect", actor, status, active });
+  }
+
+  /** An enchantment put on an item after its use (dropped on the card): the item, and the activity it came from (its origin). */
+  #onEnchant(doc) {
+    const activity = fromUuidSync(doc.origin, { strict: false });
+    const actor = this.#aliasOf(doc.parent.parent), by = activity?.actor ? this.#aliasOf(activity.actor) : null;
+    if (!actor || !by) return;
+    this.#push({ kind: "action", op: "enchant", actor, target: this.#itemRef(doc.parent), by, item: this.#itemRef(activity.item),
+      activity: this.#activityRef(activity), profile: doc.getFlag("dnd5e", "enchantmentProfile") ?? null,
+      concentration: !!doc.getFlag("dnd5e", "dependentOn") });
   }
 
   /** Dialogs and prompts (DialogV2, dnd5e's Dialog5e family, anything named …Dialog / …Prompt); never sheets. */

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Recording and runs: an enchantment put on an item after its use (dropped on the enchant activity's chat card) is recorded as an `enchant` step (`{op: "enchant", actor, target, by, item, activity, profile, concentration}`), and the replay applies it the same way. Before, the recording had no step for it, so the replay never enchanted the weapon.
 - Runs: a step that times out can no longer affect later steps or tests. Its patches (token placement, the Compendium Browser pick, template placement) are restored and the canvas click pump stops at the timeout, not when its use finally returns; windows it opened (a dialog, the Compendium Browser) are closed and noted; world actors made during the run, also late by a timed-out use, are deleted at teardown. A timed-out Polymorph left these in place and broke later uses and turn-based effect expiry until a page reload.
 - Recording and runs: an item's activities with uses of their own show in the watched state as `<alias>.items.<item>.activities.<id>.uses` (`spent`, `max`, `value`), so a use that spends an activity's uses shows in what changed. Activities without uses stay out.
 - Recording and runs: every token on the run scene that isn't a fixture's (a summon, a proxy an ability moves) shows its grid square as `scene.others.<slug of its name>` (`spectral-mind`, a repeat `spectral-mind2`). New check **changed**: the value differs from the last checkpoint before the step (or the start); Optimise suggests it for these squares, since a summon lands where it can.
