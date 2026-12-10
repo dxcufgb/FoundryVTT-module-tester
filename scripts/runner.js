@@ -106,8 +106,9 @@ export async function placingTokens(fn) {
     browser.addEventListener("close", () => resolve(browser.selected?.size ? browser.selected : null), { once: true });
     browser.render({ force: true }).then(async () => {
       for (let i = 0; i < 50; i++) {
-        const first = browser.element?.querySelector('input[name="selected"]');
-        if (first) { browser.selected.add(first.value); break; }
+        // dnd5e 5.2 lists each creature as li[data-uuid] (no selection checkbox); older versions had input[name="selected"].
+        const row = browser.element?.querySelector("li[data-uuid]"), box = browser.element?.querySelector('input[name="selected"]');
+        if (row || box) { browser.selected.add(row?.dataset.uuid ?? box.value); break; }
         await wait(200);
       }
       browser.close();
