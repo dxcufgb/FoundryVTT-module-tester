@@ -7,7 +7,7 @@ import {
 import {
   slug, uniqueAlias, numberedAlias, parseValue, formatValue, setPath, cleanDocData, fixtureCreateData, itemCreateData,
   slotChanges, newFixture, setupProblems, replaceTest, DND5E_QUICK, quickFieldsFor, quickPaths, quickValue, setQuickValue,
-  applyQuickDefaults, stripQuickDefaults
+  applyQuickDefaults, stripQuickDefaults, resolveAliasRefs
 } from "../scripts/fixture-rules.js";
 import { flattenPaths, completePath, valueHint } from "../scripts/paths.js";
 import {
@@ -16,7 +16,7 @@ import {
 } from "../scripts/step-rules.js";
 import { checkValue, getPath, recordedValue, toggleExpectation, pruneExpectations, isExternal, parseExternal, screenSelector } from "../scripts/expect-rules.js";
 import {
-  diceQueue, takeResult, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, testsInFolder
+  diceQueue, takeResult, borrowDie, frontLoad, rollsItself, advantageConfig, CONFIG_DIALOG, chatMatches, checkStep, stepStatus, testStatus, testsInFolder
 } from "../scripts/run-rules.js";
 import {
   ADDABLE, FIELDS, fieldsFor, newStep, setStepField, toggleInList, moveStep, addDie, removeDie, encodeItemRef, decodeItemRef
@@ -241,6 +241,8 @@ assert.deepEqual(cleanChanges({ _id: "x", system: { attributes: { hp: { value: 5
 
 assert.equal(describeStep({ op: "useActivity", actor: "npc1", item: { name: "Scimitar" }, activity: { name: "Attack" }, targets: ["pc1"] }),
   "npc1 uses Scimitar (Attack) → pc1");
+assert.equal(describeStep({ op: "enchant", actor: "pc1", by: "pc1", item: { alias: "item" }, target: { alias: "weapon" } }),
+  "pc1's item enchants pc1's weapon");
 assert.equal(describeStep({ op: "roll", actor: "pc1", type: "skill", skill: "acr", advantageMode: 1, rolls: [{ total: 9 }] }),
   "pc1 rolls skill acr (advantage): 9");
 assert.equal(describeStep({ op: "roll", actor: "npc1", type: "attack", activity: { id: "a" }, item: { alias: "scimitar" }, rolls: [{ total: 18 }] }),
@@ -362,10 +364,32 @@ const rollStep = { rolls: [{ dice: [{ faces: 20, results: [2, 9], dropped: [0] }
 const queue = diceQueue(rollStep);
 assert.deepEqual(queue, [{ faces: 20, result: 2 }, { faces: 20, result: 9 }, { faces: 6, result: 1 }, { faces: 6, result: 3 }]);
 assert.equal(takeResult(queue, 20), 2);
-assert.equal(takeResult(queue, 6), undefined);                  // a d6 where a d20 is queued: left random, queue kept
-assert.equal(queue.length, 3);
+assert.equal(takeResult(queue, 6), 1);                          // a d6 while a d20 heads the queue: the first queued d6
+assert.equal(queue.length, 2);
 assert.equal(takeResult(queue, 20), 9);
+// A turn-start reaction's damage the recording logged on the next turn step: borrowed from it, and not served there again.
+{
+  const steps = [{ id: "a", kind: "action", op: "combat", do: "start" }, { id: "d", kind: "observation", op: "dialog" },
+    { id: "b", kind: "action", op: "combat", do: "turn", dice: [{ faces: 8, result: 4 }, { faces: 8, result: 8 }] }];
+  const taken = new Map();
+  assert.equal(borrowDie(steps, 0, 8, taken), 4);
+  assert.equal(borrowDie(steps, 0, 8, taken), 8);
+  assert.equal(borrowDie(steps, 0, 8, taken), undefined);
+  assert.deepEqual(taken.get("b"), []);
+  assert.equal(borrowDie([steps[0], { id: "u", kind: "action", op: "useActivity", dice: [{ faces: 8, result: 1 }] }], 0, 8, new Map()), undefined);   // only a combat step
+}
+// A use whose damage the module rolls by itself waits for its dice; one with roll steps after it doesn't (they roll them).
+{
+  const use = { id: "u", kind: "action", op: "useActivity" };
+  assert.equal(rollsItself([use, { id: "w", kind: "action", op: "wait" }, { id: "e", kind: "action", op: "combat", do: "end" }], 0), true);
+  assert.equal(rollsItself([use, { id: "c", kind: "checkpoint", op: "checkpoint" }, { id: "r", kind: "action", op: "roll" }], 0), false);
+  assert.equal(rollsItself([use, { id: "d", kind: "observation", op: "dialog" }, { id: "r", kind: "action", op: "roll" }], 0), false);
+  assert.equal(rollsItself([use], 0), true);
+}
+assert.equal(takeResult(queue, 8), undefined);                  // no d8 queued: left random
 assert.equal(takeResult([], 20), undefined);
+assert.deepEqual(frontLoad([{ faces: 20, result: 19 }, { faces: 6, result: 4 }, { faces: 8, result: 7 }], [{ faces: 6, result: 4 }]),
+  [{ faces: 6, result: 4 }, { faces: 20, result: 19 }, { faces: 8, result: 7 }]);   // a roll's own dice first, the rest kept
 assert.deepEqual(diceQueue({}), []);
 
 assert.deepEqual(advantageConfig(1), { advantage: true });
@@ -520,4 +544,109 @@ assert.ok(opt.expect.g.some(x => x.path === "pc1.system.attributes.hp.value" && 
 assert.equal(rec.steps.length, 11);                                                            // the original is untouched
 assert.equal(applyOptimisations(rec, props, new Set()).steps.length, 11);
 
+{ // a value that went away is suggested as "absent", since the live read gives undefined
+  const gone = proposeOptimisations({ steps: [{ id: "x", kind: "action", op: "useActivity", changes: { "pc1.items.potion.quantity": { from: 1, to: null } } }], expect: {} })
+    .filter(p => p.pass === "suggest");
+  const t = applyOptimisations({ steps: [{ id: "x" }], expect: {} }, gone, new Set(gone.map(p => p.id)));
+  assert.deepEqual(t.expect.x, [{ path: "pc1.items.potion.quantity", op: "absent", value: null }]);
+}
 console.log("optimiser: all checks passed");
+
+// resolveAliasRefs: "@alias:x" strings become that fixture's uuid, anywhere inside.
+assert.deepEqual(resolveAliasRefs({ flags: { m: { sourceActor: "@alias:pc1", other: "@alias:none" } }, statuses: ["grappled"] }, { pc1: "Actor.abc" }),
+  { flags: { m: { sourceActor: "Actor.abc", other: "@alias:none" } }, statuses: ["grappled"] });
+
+// eventSummary: rolls by kind, damage types, saves by ability and by who, chat, effects and animations.
+{
+  const { eventSummary } = await import("../scripts/run-rules.js");
+  const s = eventSummary([{ kind: "roll", type: "attack", alias: "pc1" }, { kind: "roll", type: "damage", alias: "pc1", types: ["fire"] },
+    { kind: "roll", type: "save", alias: "npc1", ability: "dex" }, { kind: "chat", sort: "usage" }, { kind: "chat", sort: "roll" },
+    { kind: "effect", alias: "npc1", name: "Prone" }, { kind: "animation", source: "suite" }, { kind: "animation", source: "sequencer" }]);
+  assert.equal(s.rolls.attack, 1); assert.equal(s.rolls.damage, 1); assert.equal(s.damageTypes.fire, 1);
+  assert.equal(s.saves.dex, 1); assert.equal(s.saveBy.npc1.dex, 1);
+  assert.equal(s.chat.total, 2); assert.equal(s.chat.usage, 1);
+  assert.deepEqual(s.effects.npc1, ["Prone"]); assert.equal(s.effectNames, "Prone");
+  assert.equal(s.animations.total, 2); assert.equal(s.animations.suite, 1);
+  assert.equal(eventSummary([]).rolls.attack, 0);
+}
+
+// plainData: a PseudoDocument (dnd5e activity) with uses keeps only {uses: {spent, max, value}}; real Documents and
+// activities without uses are left out.
+{
+  class Document {}
+  globalThis.foundry = { abstract: { Document } };
+  const realDoc = Object.assign(new Document(), { documentName: "ActiveEffect", name: "x" });
+  const act = (uses) => ({ documentName: "Activity", name: "Move Mind", uses, damage: { parts: [] } });
+  const acts = new Map([["a1", act({ spent: 1, max: 3, value: 2, recovery: [{ period: "lr" }] })], ["a2", act({ spent: 0, max: "", value: 0 })]]);
+  assert.deepEqual(plainData({ activities: acts, effect: realDoc }), { activities: { a1: { uses: { spent: 1, max: 3, value: 2 } } } });
+  delete globalThis.foundry;
+  assert.deepEqual(plainData({ a: act({ spent: 1, max: 3 }) }), {}, "without foundry every documentName is left out");
+}
+
+// resolveAliasRefs: "@alias:<alias>.id" is that document's id (a token id for mountedOn).
+assert.deepEqual(resolveAliasRefs({ "flags.m.mountedOn": "@alias:pc2.token.id", none: "@alias:pc9.token.id" },
+  { "pc2.token": "Scene.s1.Token.t2" }), { "flags.m.mountedOn": "t2", none: "@alias:pc9.token.id" });
+
+// "changed": compared with the state at the last checkpoint, not with a stored value.
+{
+  const exps = [{ path: "scene.others.spectral-mind", op: "changed", value: null }];
+  const now = { scene: { others: { "spectral-mind": { x: 4, y: 2 } } } };
+  assert.equal(checkStep(exps, now, {}, {}, { scene: { others: { "spectral-mind": { x: 1, y: 2 } } } })[0].pass, true);
+  assert.equal(checkStep(exps, now, {}, {}, now)[0].pass, false);
+  assert.equal(checkStep(exps, now, {}, {}, {})[0].pass, true, "appearing counts as a change");
+  assert.ok(!checkValue(undefined, "changed", null));
+}
+
+// Optimiser: a non-fixture token's square is suggested once as "changed"; a token update never merges with an actor update.
+{
+  const t = { setup: { fixtures: [] }, expect: {}, steps: [
+    { id: "1", op: "useActivity", actor: "pc1", changes: { "scene.others.spectral-mind.x": { from: 1, to: 4 }, "scene.others.spectral-mind.y": { from: 2, to: 3 } } },
+    { id: "2", op: "update", actor: "pc1", values: { "system.attributes.hp.value": 3 } },
+    { id: "3", op: "update", actor: "pc1", token: true, values: { "flags.m.mountedOn": "@alias:pc2.token.id" } }
+  ] };
+  const p = proposeOptimisations(t);
+  assert.deepEqual(p.filter(x => x.pass === "suggest").map(x => x.text), ["step 1: scene.others.spectral-mind changed null"]);
+  assert.equal(p.filter(x => x.pass === "merge").length, 0);
+  assert.equal(describeStep(t.steps[2]), "pc1.token: flags.m.mountedOn");
+}
+
+// A step that timed out: its use never returns, so the wrappers' finally never runs. abortPatches must put dnd5e's
+// TokenPlacement.place, CompendiumBrowser.select and AbilityTemplate#drawPreview back and stop the canvas click pump.
+{
+  const { placingTokens, placingTemplates, clickingCanvas, abortPatches } = await import("../scripts/runner.js");
+  const place = () => "place", select = () => "select", drawPreview = function () { return "draw"; };
+  const offs = [];
+  globalThis.Hooks = { on: () => 7, off: (name, id) => offs.push([name, id]) };
+  globalThis.dnd5e = {
+    canvas: { TokenPlacement: { place }, AbilityTemplate: class { } },
+    applications: { CompendiumBrowser: Object.assign(class { }, { select }) }
+  };
+  dnd5e.canvas.AbilityTemplate.prototype.drawPreview = drawPreview;
+  let polls = 0;
+  globalThis.canvas = { stage: { listenerCount: () => { polls++; return 0; } }, grid: { size: 100 } };
+  const never = () => new Promise(() => {});
+  clickingCanvas([{ x: 1, y: 1 }], () => placingTokens(() => placingTemplates([{ x: 0, y: 0 }], never)));
+  await new Promise(r => setTimeout(r, 0));
+  assert.notEqual(dnd5e.canvas.TokenPlacement.place, place);
+  assert.notEqual(dnd5e.applications.CompendiumBrowser.select, select);
+  assert.notEqual(dnd5e.canvas.AbilityTemplate.prototype.drawPreview, drawPreview);
+  abortPatches();
+  assert.equal(dnd5e.canvas.TokenPlacement.place, place);
+  assert.equal(dnd5e.applications.CompendiumBrowser.select, select);
+  assert.equal(dnd5e.canvas.AbilityTemplate.prototype.drawPreview, drawPreview);
+  assert.deepEqual(offs, [["createActor", 7]]);
+  const after = polls;
+  await new Promise(r => setTimeout(r, 400));
+  assert.equal(polls, after);   // the pump stopped
+
+  // A pending delayed template restore runs before the next use patches, so that use never keeps the old patch.
+  let release;
+  const p = placingTemplates([{ x: 0, y: 0 }, { x: 1, y: 1 }], () => new Promise(r => { release = r; }));
+  await new Promise(r => setTimeout(r, 0));
+  release(); await p;   // a placement left over: the restore waits 3 s
+  const q = placingTemplates([{ x: 0, y: 0 }], async () => {});
+  await q;   // it left one over too
+  abortPatches();
+  assert.equal(dnd5e.canvas.AbilityTemplate.prototype.drawPreview, drawPreview);
+  console.log("runner patches: all checks passed");
+}

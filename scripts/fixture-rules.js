@@ -56,15 +56,39 @@ export function setPath(obj, path, value) {
 
 const STRIP = ["_stats", "folder", "sort", "ownership"];
 
-/** Document data ready to create a copy: no _id, stats, folder, sort or ownership (embedded docs keep their _id). */
+/**
+ * Document data ready to create a copy: no _id, stats, folder, sort or ownership (embedded docs keep their _id). The
+ * compendium document it came from stays (`_stats.compendiumSource`): modules recognise items by it.
+ */
 export function cleanDocData(data) {
   const out = structuredClone(data ?? {});
+  const source = out._stats?.compendiumSource;
   delete out._id;
   for (const k of STRIP) delete out[k];
+  if (source) out._stats = { compendiumSource: source };
   for (const list of ["items", "effects"]) {
     for (const child of out[list] ?? []) delete child._stats;
   }
   return out;
+}
+
+/**
+ * A value that names another fixture's actor: every string "@alias:<alias>" inside it becomes that alias's uuid (a
+ * grapple whose source is the holder: flags.<module>.sourceActor "@alias:pc1"); "@alias:<alias>.id" becomes its document id
+ * ("@alias:pc2.token.id"). Unknown aliases stay as they are.
+ */
+export function resolveAliasRefs(value, aliases = {}) {
+  if (typeof value === "string") {
+    if (!value.startsWith("@alias:")) return value;
+    const ref = value.slice(7);
+    if (ref in aliases) return aliases[ref];
+    // "<alias>.id": the document id alone (the last part of its uuid), for fields that hold an id ("@alias:pc2.token.id").
+    const uuid = ref.endsWith(".id") ? aliases[ref.slice(0, -3)] : undefined;
+    return uuid ? uuid.split(".").pop() : value;
+  }
+  if (Array.isArray(value)) return value.map(v => resolveAliasRefs(v, aliases));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolveAliasRefs(v, aliases)]));
+  return value;
 }
 
 export function applyOverrides(data, overrides = []) {

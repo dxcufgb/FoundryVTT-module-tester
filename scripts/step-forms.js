@@ -32,7 +32,7 @@ export const FIELDS = {
   createItem: [{ key: "actor", type: "actor" }]
 };
 
-const KIND = { action: ["useActivity", "roll", "target", "move", "update", "effect", "deleteItem", "createItem", "wait", "click"],
+const KIND = { action: ["useActivity", "roll", "target", "move", "update", "effect", "deleteItem", "createItem", "enchant", "wait", "click", "combat"],
   observation: ["dialog", "chat"], checkpoint: ["checkpoint"] };
 const kindOf = op => Object.keys(KIND).find(k => KIND[k].includes(op)) ?? "action";
 

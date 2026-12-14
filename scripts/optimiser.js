@@ -48,7 +48,7 @@ function foldDialogs(test) {
 // ---- 2. Merge consecutive "change values" steps on the same actor and item: the later values win.
 function mergeUpdates(test) {
   const out = [];
-  const same = (a, b) => a?.op === "update" && b?.op === "update" && a.actor === b.actor
+  const same = (a, b) => a?.op === "update" && b?.op === "update" && a.actor === b.actor && !a.token === !b.token
     && JSON.stringify(a.item ?? null) === JSON.stringify(b.item ?? null);
   for (let i = 1; i < test.steps.length; i++) {
     const a = test.steps[i - 1], b = test.steps[i];
@@ -125,8 +125,16 @@ function suggestChecks(test) {
       apply(t) { (t.expect[s.id] ??= []).push({ path, op, value }); }
     });
     for (const [path, change] of Object.entries(s.changes ?? {})) {
+      // A non-fixture token's square (scene.others.<name>.x / .y) differs from run to run: one "changed" per token.
+      const other = /^scene\.others\.[^.]+/.exec(path)?.[0];
+      if (other) {
+        if (!already.has(other)) { already.add(other); add(other, "changed", null, false); }
+        continue;
+      }
       if (already.has(path) || NOISE.test(path) || change?.to === undefined) continue;
-      add(path, "eq", change.to, IMPORTANT.test(path));
+      // A value that went away (an item used up and deleted) is checked as absent: the live read gives undefined, not null.
+      if (change.to === null) add(path, "absent", null, IMPORTANT.test(path));
+      else add(path, "eq", change.to, IMPORTANT.test(path));
     }
     if (s.op === "roll" && typeof s.rolls?.[0]?.total === "number" && !already.has("step.rolls.0.total")) {
       add("step.rolls.0.total", "eq", s.rolls[0].total, false);

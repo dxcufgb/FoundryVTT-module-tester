@@ -18,7 +18,8 @@ let active = null;
 export const currentRecording = () => active;
 
 /**
- * The watched state of a built setup: each fixture actor as {system, statuses, effects, items}, keyed by alias.
+ * The watched state of a built setup: each fixture actor as {system, statuses, effects, items, token: {x, y}}, keyed by
+ * alias (token: its grid square, for a placed fixture).
  * Items are keyed by their alias, else by a slug of their name. This is the shape expectation paths point into.
  */
 export function snapshotRun(run) {
@@ -35,12 +36,33 @@ export function snapshotRun(run) {
       used.push(key);
       items[key] = plainData(item.system);
     }
+    // Where its token stands, in grid squares: a push, a teleport or a redirected attack shows only here.
+    const token = fromUuidSync(run.aliases[`${name}.token`] ?? "");
+    const size = canvas?.grid?.size || 100;
     snap[name] = {
       system: plainData(actor.system),
       statuses: [...actor.statuses].sort(),
       effects: actor.effects.map(e => e.name).sort(),
-      items
+      items,
+      // A token now played by another actor (dnd5e's transform, polymorph): that actor's name, under the token.
+      ...(token ? { token: { x: Math.round(token.x / size), y: Math.round(token.y / size),
+        ...(token.actorId && token.actorId !== actor.id ? { actor: game.actors?.get(token.actorId)?.name ?? token.actorId } : {}) } } : {})
     };
+  }
+  // How many tokens the run's scene has: a summon or a transformation into a new creature shows only here. And where
+  // every token that isn't a fixture's stands (a summon, a proxy an ability moves), keyed by a slug of its name
+  // (spectral-mind, spectral-mind2, … in scene order). Expect these with "changed": a summon lands where it can.
+  const fixtureTokens = new Set(Object.entries(run.aliases).filter(([k]) => k.endsWith(".token")).map(([, uuid]) => uuid));
+  const scene = fromUuidSync([...fixtureTokens][0] ?? "")?.parent;
+  if (scene && !("scene" in snap)) {
+    snap.scene = { tokens: scene.tokens.size };
+    const size = scene.grid?.size || 100;
+    const others = {};
+    for (const t of scene.tokens) {
+      if (fixtureTokens.has(t.uuid)) continue;
+      others[uniqueAlias(slug(t.name), Object.keys(others))] = { x: Math.round(t.x / size), y: Math.round(t.y / size) };
+    }
+    if (Object.keys(others).length) snap.scene.others = others;
   }
   return snap;
 }
@@ -61,6 +83,7 @@ export class Recording {
     this.useSteps = new Map();       // activity uuid -> its useActivity step, until postUseActivity fills the usage
     this.dialogs = new Set();
     this.snapshot = null;
+    this.combats = new Set();        // ids of the combats this recording started (their turns are steps)
   }
 
   // ---- lifecycle
@@ -85,7 +108,17 @@ export class Recording {
     on("renderApplicationV2", this.#onRender);
     on("closeApplicationV2", app => { if (this.dialogs.delete(app)) this.#touch(); });
     on("createChatMessage", this.#onChat);
-    for (const type of ["MeasuredTemplate", "Combat"]) on(`create${type}`, doc => trackInRun(doc.uuid));
+    on("createMeasuredTemplate", doc => { trackInRun(doc.uuid); this.#onTemplate(doc); });
+    on("createCombat", doc => trackInRun(doc.uuid));
+    on("updateCombat", this.#onCombat);
+    on("dnd5e.restCompleted", (actor, result) => {
+      const alias = this.#aliasOf(actor);
+      if (!alias) return;
+      this.inAction = true;
+      // Dice rolled after it (a feature that spends Hit Dice when the rest ends) are logged on it, like a use's.
+      this.diceStep = this.#push({ kind: "action", op: "rest", actor: alias, rest: result?.longRest ? "long" : "short" });
+    });
+    on("deleteCombat", combat => this.combats.delete(combat.id) && this.#push({ kind: "action", op: "combat", do: "end" }));
     // Buttons in module windows (data-action). Capture phase: the step is in before whatever the click opens.
     this.onClick = event => {
       if (this.paused) return;
@@ -93,6 +126,23 @@ export class Recording {
       if (target) this.#push({ kind: "action", op: "click", ...target });
     };
     document.addEventListener("click", this.onClick, true);
+    // A left click on the canvas while something asks for one (more listeners than when the recording started: a
+    // teleport's destination, a wall's points) answers the latest use: logged on its step in grid squares (`clicks`),
+    // and sent to the canvas again in the replay. Plain clicks (selecting a token) aren't.
+    this.onCanvasClick = ev => {
+      if (this.paused || ev.button !== 0 || canvas.stage.listenerCount("pointerdown") <= this.canvasListeners) return;
+      const use = this.steps.findLast(s => s.op === "useActivity");
+      if (!use) return;
+      const p = ev.getLocalPosition(canvas.stage), size = canvas.grid?.size || 100;
+      (use.clicks ??= []).push({ x: Math.round(p.x / size * 100) / 100, y: Math.round(p.y / size * 100) / 100 });
+    };
+    canvas.stage?.on("pointerdown", this.onCanvasClick);
+    this.canvasListeners = canvas.stage?.listenerCount("pointerdown") ?? 0;
+    // Every die rolled from now on comes through here (a module's plain formula rolls too, which no dnd5e hook shows),
+    // and is logged on the activity use it follows, so the replay can serve the same dice in the same order.
+    this.prevMethod = CONFIG.Dice.fulfillment.defaultMethod;
+    CONFIG.Dice.fulfillment.methods.dxmtRecord = { label: "Module Tester (recording)", interactive: false, handler: term => this.#onDie(term) };
+    CONFIG.Dice.fulfillment.defaultMethod = "dxmtRecord";
     active = this;
     Hooks.callAll("dxmtRecordingChanged", this);
   }
@@ -112,6 +162,9 @@ export class Recording {
     for (const [name, id] of this.hooks) Hooks.off(name, id);
     this.hooks = [];
     document.removeEventListener("click", this.onClick, true);
+    canvas.stage?.off("pointerdown", this.onCanvasClick);
+    if (CONFIG.Dice.fulfillment.defaultMethod === "dxmtRecord") CONFIG.Dice.fulfillment.defaultMethod = this.prevMethod;
+    delete CONFIG.Dice.fulfillment.methods.dxmtRecord;
     active = null;
     Hooks.callAll("dxmtRecordingChanged", null);
     return this.steps;
@@ -180,6 +233,7 @@ export class Recording {
       activity: this.#activityRef(activity), targets: this.#targets()
     });
     this.useSteps.set(activity.uuid, step);
+    this.diceStep = step;
   }
 
   #onPostUse(activity, usage) {
@@ -189,6 +243,37 @@ export class Recording {
     const { event, ...rest } = usage ?? {};
     step.usage = plainData(rest);
     this.#touch();
+  }
+
+  /**
+   * A combat of the run's creatures starting or changing turn: the first update that gives it a round is "start" (with
+   * each fighter's initiative), later turn or round changes are "turn" (whose turn it now is). Dice rolled after it
+   * (a zone's damage at the start of a turn) are logged on it, like an activity use's.
+   */
+  #onCombat(combat, changes) {
+    if (!("turn" in changes) && !("round" in changes)) return;
+    const fighters = combat.combatants.map(c => ({ alias: this.#aliasOf(c.actor), initiative: c.initiative }));
+    if (!fighters.length || fighters.some(f => !f.alias)) return;
+    const step = this.combats.has(combat.id)
+      ? this.#push({ kind: "action", op: "combat", do: "turn", round: combat.round, turnOf: this.#aliasOf(combat.combatant?.actor) })
+      : this.#push({ kind: "action", op: "combat", do: "start", combatants: fighters });
+    this.combats.add(combat.id);
+    this.diceStep = step;
+  }
+
+  /** A die rolled while recording: a random face, logged on the latest activity use (`dice`, in rolling order). */
+  #onDie(term) {
+    const result = term.randomFace();
+    if (!this.paused && this.diceStep) (this.diceStep.dice ??= []).push({ faces: term.faces, result });
+    return result;
+  }
+
+  /** A template placed while an activity is being used: where it went, so the replay places it there too. */
+  #onTemplate(doc) {
+    // A module's own area placed just after the use (in postUseActivity, after that use's step closed) is the use's too.
+    const step = [...this.useSteps.values()].at(-1) ?? (this.diceStep?.op === "useActivity" ? this.diceStep : null);
+    if (!step) return;
+    (step.templates ??= []).push({ x: doc.x, y: doc.y, direction: doc.direction, distance: doc.distance });
   }
 
   #onRoll(rolls, config) {
@@ -203,6 +288,8 @@ export class Recording {
     for (const key of ["ability", "skill", "tool"]) if (config[key]) step[key] = config[key];
     const mode = rolls[0]?.options?.advantageMode;
     if (mode) step.advantageMode = mode;
+    const dc = config.target ?? rolls[0]?.options?.target;   // a check or save against a DC
+    if (dc) step.target = dc;
     this.#push(step);
     this.pendingRolls.push({ step, rolls });
   }
@@ -252,10 +339,22 @@ export class Recording {
   }
 
   #onEffect(doc, active, userId) {
-    if (userId !== game.user.id || this.inAction || !doc.statuses?.size) return;
+    if (userId !== game.user.id || this.inAction) return;
+    if (doc.type === "enchantment" && doc.parent instanceof Item) return active ? this.#onEnchant(doc) : undefined;
+    if (!doc.statuses?.size) return;
     const actor = this.#aliasOf(doc.parent);
     if (!actor) return;
     for (const status of doc.statuses) this.#push({ kind: "action", op: "effect", actor, status, active });
+  }
+
+  /** An enchantment put on an item after its use (dropped on the card): the item, and the activity it came from (its origin). */
+  #onEnchant(doc) {
+    const activity = fromUuidSync(doc.origin, { strict: false });
+    const actor = this.#aliasOf(doc.parent.parent), by = activity?.actor ? this.#aliasOf(activity.actor) : null;
+    if (!actor || !by) return;
+    this.#push({ kind: "action", op: "enchant", actor, target: this.#itemRef(doc.parent), by, item: this.#itemRef(activity.item),
+      activity: this.#activityRef(activity), profile: doc.getFlag("dnd5e", "enchantmentProfile") ?? null,
+      concentration: !!doc.getFlag("dnd5e", "dependentOn") });
   }
 
   /** Dialogs and prompts (DialogV2, dnd5e's Dialog5e family, anything named …Dialog / …Prompt); never sheets. */

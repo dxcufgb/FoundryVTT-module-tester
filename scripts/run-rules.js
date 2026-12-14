@@ -7,10 +7,26 @@ export function diceQueue(step) {
   return (step?.rolls ?? []).flatMap(r => (r.dice ?? []).flatMap(d => d.results.map(result => ({ faces: d.faces, result }))));
 }
 
-/** Takes the next queued result for a die with `faces` faces; a mismatch (or an empty queue) leaves the die random. */
+/**
+ * Takes the next queued result for a die with `faces` faces (the first one queued with those faces: modules may roll in a
+ * slightly different order on replay, a reaction's damage before or after the weapon's); none queued leaves it random.
+ */
 export function takeResult(queue, faces) {
-  if (!queue.length || queue[0].faces !== faces) return undefined;
-  return queue.shift().result;
+  const i = queue.findIndex(d => d.faces === faces);
+  if (i < 0) return undefined;
+  return queue.splice(i, 1)[0].result;
+}
+
+/**
+ * A die with nothing queued for it now, taken from the next action step when that is a combat step: the recording logs a
+ * die on the latest step, so a reaction's roll that landed just after the turn changed sits there (a turn-start
+ * reaction's damage). taken: step id → what is left of that step's dice, which the combat step then serves instead.
+ */
+export function borrowDie(steps, from, faces, taken) {
+  const next = steps.slice(from + 1).find(s => s.kind === "action");
+  if (next?.op !== "combat" || !next.dice?.length) return undefined;
+  if (!taken.has(next.id)) taken.set(next.id, structuredClone(next.dice));
+  return takeResult(taken.get(next.id), faces);
 }
 
 /** dnd5e roll config for a recorded advantage mode (1 advantage, -1 disadvantage). */
@@ -33,11 +49,13 @@ export function chatMatches(recorded, actual) {
  * Checks a step's expected values against the state after it ran (`state`, as snapshotRun gives it) and its own
  * record (`record`, for "step.…" paths). Returns [{path, op, expected, actual, pass}].
  */
-export function checkStep(expectations = [], state = {}, record = {}, external = {}) {
+export function checkStep(expectations = [], state = {}, record = {}, external = {}, before = {}) {
   return expectations.filter(e => e.path).map(e => {
     const actual = isExternal(e.path) ? external[e.path]
       : e.path.startsWith("step.") ? getPath(record, e.path.slice(5)) : getPath(state, e.path);
-    return { path: e.path, op: e.op, expected: e.value, actual: actual ?? null, pass: checkValue(actual, e.op, e.value) };
+    // "changed" compares with the state at the last checkpoint (`before`), not with a stored value.
+    const expected = e.op === "changed" ? getPath(before, e.path) ?? null : e.value;
+    return { path: e.path, op: e.op, expected, actual: actual ?? null, pass: checkValue(actual, e.op, expected) };
   });
 }
 
@@ -69,4 +87,55 @@ export function testsInFolder(tree, folderId) {
   const collect = node => [...node.folders.flatMap(collect), ...node.tests];
   const start = find(tree);
   return start ? collect(start) : [];
+}
+
+/**
+ * Whether the use at `index` makes its rolls by itself (an attack's damage the module rolls after the hit): no roll step
+ * follows it before the next other action. Its recorded dice are only taken when those rolls land.
+ */
+export function rollsItself(steps, index) {
+  return steps.slice(index + 1).find(n => n.op === "roll" || (n.kind === "action" && n.op !== "roll"))?.op !== "roll";
+}
+
+/** A roll step's own dice first, then the rest of the queue without one copy of each of them (no die served twice). */
+export function frontLoad(queue, own) {
+  const rest = [...queue];
+  for (const d of own) { const i = rest.findIndex(x => x.faces === d.faces && x.result === d.result); if (i >= 0) rest.splice(i, 1); }
+  return [...own, ...rest];
+}
+
+/**
+ * What happened during a run's step (or since the last checkpoint), from its raw events ({kind: "roll", type, alias,
+ * ability, types}, {kind: "chat", sort}, {kind: "effect", alias, name}, {kind: "animation", source}): the shape a test
+ * checks through "step.events.…" paths.
+ *   rolls: {attack, damage, healing, save, check, concentration}   damageTypes: {fire: 1}
+ *   saves: {dex: 1}   saveBy: {npc1: {dex: 1}}   chat: {total, usage, roll, other}
+ *   effects: {npc1: ["Frightened"]}   effectNames: "Frightened|Prone"   animations: {total, suite, sequencer, aa}
+ */
+export function eventSummary(events = []) {
+  const out = { rolls: { attack: 0, damage: 0, healing: 0, save: 0, check: 0, concentration: 0 }, damageTypes: {}, saves: {}, saveBy: {},
+    chat: { total: 0, usage: 0, roll: 0, other: 0 }, effects: {}, effectNames: "", animations: { total: 0, suite: 0, sequencer: 0, aa: 0 } };
+  const names = [];
+  for (const e of events) {
+    if (e.kind === "roll") {
+      out.rolls[e.type] = (out.rolls[e.type] ?? 0) + 1;
+      for (const t of e.types ?? []) if (t) out.damageTypes[t] = (out.damageTypes[t] ?? 0) + 1;
+      if (e.type === "save" && e.ability) {
+        out.saves[e.ability] = (out.saves[e.ability] ?? 0) + 1;
+        const by = out.saveBy[e.alias ?? "other"] ??= {};
+        by[e.ability] = (by[e.ability] ?? 0) + 1;
+      }
+    } else if (e.kind === "chat") {
+      out.chat.total++;
+      out.chat[e.sort ?? "other"] = (out.chat[e.sort ?? "other"] ?? 0) + 1;
+    } else if (e.kind === "effect") {
+      (out.effects[e.alias ?? "other"] ??= []).push(e.name);
+      names.push(e.name);
+    } else if (e.kind === "animation") {
+      out.animations.total++;
+      out.animations[e.source] = (out.animations[e.source] ?? 0) + 1;
+    }
+  }
+  out.effectNames = names.join("|");
+  return out;
 }

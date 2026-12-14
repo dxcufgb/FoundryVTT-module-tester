@@ -15,8 +15,9 @@
  *                                ({pc1: uuid, "pc1.shield": uuid, "pc1.token": uuid}). One setup at a time.
  *   teardown()                   deletes everything the current setup made
  *   currentRun()                 the setup in the world now ({testName, testId, moduleId, created, aliases}) or null
- *   runTest(test, moduleId)      GM only; builds, replays, checks and tears down one test; returns its result
- *                                ({testId, name, status: "pass"|"fail"|"error", duration, steps: [{status, checks,…}]})
+ *   runTest(test, moduleId, {keep})  GM only; builds, replays, checks and tears down one test; returns its result
+ *                                ({testId, name, status: "pass"|"fail"|"error", duration, steps: [{status, checks,…}]}).
+ *                                keep: true leaves the setup in the world (result.kept) until teardown() is called.
  *   runTests(tests, moduleId)    runs tests one after another; returns their results
  *   lastResults(moduleId)        {[testId]: {status, at, duration, failed}}
  *   showData(actor)              GM only; the actor's values, flags, effects and items as formatted JSON

@@ -81,13 +81,16 @@ The working copy is `G:\Workspace\FoundryModules\dxcufgbs-module-tester`, linked
   (no Dice So Nice animations) and restored after. Dice: a non-interactive `dxmt` fulfillment method is `defaultMethod` during
   a run (DiceTerm calls `diceConfiguration[die] || defaultMethod`; a handler returning undefined leaves the die
   random). A use step pre-queues the dice of the roll steps after it, and a roll the action made by itself is
-  claimed by the matching roll step instead of rolled again. Uses and rolls replay with `configure: false`
+  claimed by the matching roll step instead of rolled again. While recording, a `dxmtRecord` fulfillment method is the default: it rolls each die (`term.randomFace()`, so a pinned `randomUniform` still works) and logs it on the latest use step (`dice`); a replayed use step with `dice` queues exactly those. A use step's recorded `templates` are placed by swapping dnd5e's `AbilityTemplate#drawPreview` for the duration of the use (`placingTemplates`). Uses and rolls replay with `configure: false`
   (`subsequentActions: false` on uses); the dialog step before a roll supplies attack mode / critical. Other dialogs
   are answered at render from the next matching dialog step; unrecorded ones are closed and noted. Each step
   settles (no watched hook for `SETTLE` ms) before its expectations are checked against `snapshotRun`.
   With `pauseOnFailure` (default on) the first fail/error step ends the run: later steps become `notrun`, nothing
   is torn down, the test scene is viewed and the sidebar shows chat; `result.paused = {stepIndex}`; `runTests`
   stops there.
+  A step that times out (`STEP_TIMEOUT`) keeps running in the background, so at the timeout `abortPatches()` undoes
+  every wrapper patch still registered in `patches` (each wrapper registers its undo and removes it when it ends) and
+  the windows opened during the step are closed (`#closeOpenedSince`). `install` tracks every `createActor` in the run.
 - `scripts/apps/results-app.js` – the results window (live progress via `dxmtTestProgress`); while a stopped run's
   setup is in the world it shows where it stopped, links the actors and offers Tear down.
 - `scripts/apps/data-viewer.js` – "Show data (JSON)" for an actor (GM only), from `getActorContextOptions` and

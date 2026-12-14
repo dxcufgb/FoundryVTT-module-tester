@@ -8,10 +8,12 @@
 //         "doc:Folder[name=Notes].color"              a world document, found by a field, then a path into it
 //         "setting:core.time" / "api:<module>.<path>" a setting's value / a module API value
 //         "js:game.folders.size"                      a JavaScript expression (await allowed)
-//   op    one of OPS; value is typed (16, true, "text", [..]); exists / absent ignore it.
+//   op    one of OPS; value is typed (16, true, "text", [..]); exists / absent / changed ignore it. "changed": the value
+//         differs from what it was at the last checkpoint before this step (or the start), e.g. a summon's square
+//         "scene.others.spectral-mind", which differs from run to run.
 
-export const OPS = ["eq", "ne", "gt", "gte", "lt", "lte", "contains", "excludes", "matches", "exists", "absent"];
-export const OP_LABELS = { eq: "=", ne: "≠", gt: ">", gte: "≥", lt: "<", lte: "≤", contains: "contains", excludes: "doesn't contain", matches: "matches", exists: "exists", absent: "absent" };
+export const OPS = ["eq", "ne", "gt", "gte", "lt", "lte", "contains", "excludes", "matches", "exists", "absent", "changed"];
+export const OP_LABELS = { eq: "=", ne: "≠", gt: ">", gte: "≥", lt: "<", lte: "≤", contains: "contains", excludes: "doesn't contain", matches: "matches", exists: "exists", absent: "absent", changed: "changed" };
 
 const numeric = v => (typeof v === "number" || (typeof v === "string" && v.trim() !== "" && !isNaN(Number(v))));
 
@@ -41,6 +43,7 @@ export function checkValue(actual, op, expected) {
       catch { return false; }
     case "exists": return actual !== undefined && actual !== null;
     case "absent": return actual === undefined || actual === null;
+    case "changed": return !same(actual ?? null, expected ?? null);   // expected: the value at the last checkpoint
     default: return false;
   }
 }
