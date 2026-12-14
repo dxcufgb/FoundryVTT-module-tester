@@ -456,7 +456,7 @@ class TestRun {
         return this.chats.splice(i, 1)[0];
       }
       case "combat": return this.#combat(step);
-      case "rest": await actor[step.rest === "long" ? "longRest" : "shortRest"]({ dialog: false, chat: false }); return { rest: step.rest };
+      case "rest": this.queue = step.dice ? structuredClone(step.dice) : []; await actor[step.rest === "long" ? "longRest" : "shortRest"]({ dialog: false, chat: false }); return { rest: step.rest };
       case "checkpoint": return {};
       case "wait": await wait(Math.min(Number(step.ms) || 0, STEP_TIMEOUT - 1000)); return {};
       case "click": {   // a dialog it opens is answered by the next dialog step

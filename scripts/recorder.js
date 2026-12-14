@@ -115,7 +115,8 @@ export class Recording {
       const alias = this.#aliasOf(actor);
       if (!alias) return;
       this.inAction = true;
-      this.#push({ kind: "action", op: "rest", actor: alias, rest: result?.longRest ? "long" : "short" });
+      // Dice rolled after it (a feature that spends Hit Dice when the rest ends) are logged on it, like a use's.
+      this.diceStep = this.#push({ kind: "action", op: "rest", actor: alias, rest: result?.longRest ? "long" : "short" });
     });
     on("deleteCombat", combat => this.combats.delete(combat.id) && this.#push({ kind: "action", op: "combat", do: "end" }));
     // Buttons in module windows (data-action). Capture phase: the step is in before whatever the click opens.
